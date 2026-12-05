@@ -1156,7 +1156,10 @@ if barstate.islast
     f_addLvl(lv, showPDH and lvlDay,            pdh,   "PDH", pdCol,  dayStyle,   refWidth, 1,  aPdh)
     f_addLvl(lv, showPDL and lvlDay,            pdl,   "PDL", pdCol,  dayStyle,   refWidth, 1,  aPdl)
     f_addLvl(lv, showDO  and lvlDay  and t1,    dOpen, "DO",  refCol, dayStyle,   refWidth, 4,  aDo)
-    f_addLvl(lv, ccOn,                          ccVal, "CC",  refCol, dayStyle,   refWidth, 4,  aCc)
+    // Na akcjach po ostatniej swiecy sesji nie ma kolejnej swiecy: gdy zegar minal juz
+    // koniec sesji USA, cash close to zamkniecie wlasnie zakonczonej sesji.
+    bool ccJust = not na(ccSid) and sbUs.any and not na(sbUs.pe) and timenow >= sbUs.pe
+    f_addLvl(lv, ccOn,                          ccJust ? ccRun : ccVal, "CC",  refCol, dayStyle,   refWidth, 4,  ccJust ? bar_index : aCc)
     f_addLvl(lv, showWO  and lvlWeek and t1,    wOpen, "WO",  refCol, weekStyle,  refWidth, 5,  aWo)
     f_addLvl(lv, showPWH and lvlWeek and t1,    pwh,   "PWH", refCol, weekStyle,  refWidth, 6,  aPwh)
     f_addLvl(lv, showPWH and lvlWeek and t1,    pwl,   "PWL", refCol, weekStyle,  refWidth, 6,  aPwl)
