@@ -14,11 +14,19 @@
 // liczony jest z barow 5-minutowych (request.security_lower_tf) i jest taki sam
 // na M5, M15, M30 i H1. Strefa wyswietlania sluzy tylko do pokazywania godzin.
 //
-// CZYTELNOSC. Poziomy stoja w jednej kolumnie za ostatnia swieca i sa opisane
-// krotkimi kodami (AS H, EU L, PDH, DO...). Poziomy lezace blisko siebie dostaja
-// JEDNA wspolna etykiete zamiast dwoch nachodzacych na siebie. Poziomy dalsze niz
-// K x ADR od ceny nie sa rysowane. Preset widoku (Minimal / Standard / Pelny /
-// Wlasny) decyduje, ile warstw jest na wykresie.
+// CZYTELNOSC. Zasada: zaden napis nie nachodzi na inny napis ani na swiece.
+//   - Poziomy stoja w jednej kolumnie ZA ostatnia swieca, opisane krotkimi kodami
+//     (AS H, EU L, PDH, DO...). Poziomy lezace blisko siebie dostaja JEDNA wspolna
+//     etykiete; dwie etykiety nigdy nie stoja blizej siebie niz prog scalania.
+//     Etykiety nie sa przesuwane, wiec ich kolejnosc to zawsze kolejnosc cen.
+//   - Poziomy dalsze niz K x ADR od ceny nie sa rysowane.
+//   - Dol wykresu: wstazka sesji (kwadraty) i kluczowe godziny (trojkaty) w jednym
+//     rzedzie. Tuz pod swiecami: jeden rzad napisow czasu (kalendarz, godziny).
+//   - Gora wykresu: jednowierszowy pasek statusu.
+//   - Preset widoku (Minimal / Standard / Pelny / Wlasny) decyduje, ile warstw
+//     jest na wykresie.
+// Kolumna etykiet potrzebuje wolnego miejsca po prawej stronie wykresu (prawy
+// margines). Prog scalania jest liczony dla automatycznej skali cen.
 //
 // INTERWALY. Sesje sa rysowane do interwalu z inputa "Sesje rysuj do interwalu"
 // (default 1H). Powyzej wskaznik pokazuje same poziomy i pasek statusu (tryb HTF).
@@ -1033,8 +1041,6 @@ if na(g_keyDay) or g_keyDay != dayStartLast
 
 bool keyStdHit = false
 bool keyMacHit = false
-int  dgKeyAll  = 0
-int  dgKeyDup  = 0
 if array.size(keyTs) > 0
     for i = 0 to array.size(keyTs) - 1
         kTs  = array.get(keyTs, i)
@@ -1043,11 +1049,8 @@ if array.size(keyTs) > 0
             keyMacHit := true
         else
             keyStdHit := true
-        dgKeyAll += 1
         // alert pomijamy, gdy w tej samej minucie byl open albo close sesji
-        if array.includes(g_evts, kTs)
-            dgKeyDup += 1
-        else if alertCustom
+        if alertCustom and not array.includes(g_evts, kTs)
             alert("OLIK | KEY HOUR " + str.format_time(kTs, "HH:mm", tz) + " " + tzTag + " | " + syminfo.ticker, alert.freq_once_per_bar)
         if isToday and t1
             array.push(g_keyHitTs, kTs)
@@ -1132,15 +1135,6 @@ string calNextNm  = na
 string calTip     = ""
 float  mergeThr   = na
 bool   visOk      = false
-// TEMP: wyniki do testow T7-T11
-int    dgLvlN    = 0
-int    dgGrpN    = 0
-float  dgMaxDist = na
-int    dgOrderOk = 1
-float  dgMinGap  = na
-int    dgCalMk   = 0
-int    dgMkIn    = 0
-float  dgRowClr  = na
 
 if barstate.islast
     f_capLines(g_lvlLines, 0)
@@ -1319,21 +1313,10 @@ if barstate.islast
                 if qf.prio < array.get(gPri, gi)
                     array.set(gPri, gi, qf.prio)
                     array.set(gCol, gi, qf.col)
-            if adrOk
-                dA = math.abs(qf.p - close) / adr
-                dgMaxDist := na(dgMaxDist) ? dA : math.max(dgMaxDist, dA)
-        dgLvlN := nKept
-        dgGrpN := array.size(gTxt)
         for k = 0 to array.size(gTxt) - 1
             // etykieta stoi ZA koncem linii (label_left, przezroczyste tlo) - linia nie przecina tekstu
             if showLvlLabels
                 array.push(g_lvlLabels, label.new(xCol, array.get(gTop, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
-            if k > 0
-                gap = array.get(gTop, k - 1) - array.get(gTop, k)
-                if gap <= 0
-                    dgOrderOk := 0
-                if mergeThr > 0
-                    dgMinGap := na(dgMinGap) ? gap / mergeThr : math.min(dgMinGap, gap / mergeThr)
 
     // --- 7) napisy czasu: godziny (opcja) i kalendarz - JEDEN rzad tuz pod swiecami ---
     // Rzad lezy pod najnizszym punktem wykresu i pod wszystkimi etykietami poziomow,
@@ -1348,10 +1331,6 @@ if barstate.islast
             pLv = array.get(px, j)
             if math.abs(pLv - yMk) < rowGap
                 yMk := pLv - rowGap
-    if nKept > 0
-        for j = 0 to nKept - 1
-            dgC = math.abs(array.get(px, j) - yMk) / rowGap
-            dgRowClr := na(dgRowClr) ? dgC : math.min(dgRowClr, dgC)
     // szerokosc jednego znaku w swiecach: ostroznie 1 znak = 1% widocznych swiec
     chW   = visOk and visBars > 0 ? math.max(0.5, visBars / 100.0) : 1.5
     // sredni czas na swiece z ostatnich 200 swiec (z przerwami nocnymi i weekendami),
@@ -1384,7 +1363,6 @@ if barstate.islast
                 array.push(mkX, eT)
                 array.push(mkT, eN + " " + str.format_time(eT, "HH:mm", tz))
                 array.push(mkA, true)
-                dgCalMk += 1
         // tooltip: najblizsze wydarzenia rosnaco po czasie (max 8)
         nFut = array.size(futP)
         if nFut > 0
@@ -1403,7 +1381,6 @@ if barstate.islast
                 array.push(mkA, array.get(g_keyHitMac, i))
     // rysowanie: po kolei w czasie; napis, ktory wszedlby na poprzedni, dolacza do niego
     nMk = array.size(mkX)
-    dgMkIn := nMk
     if nMk > 0
         negX = array.new<float>()
         for i = 0 to nMk - 1
@@ -1443,8 +1420,6 @@ sDays  = array.from(daysAzja, daysEU, daysUSA, daysGPW)
 
 var table sbar  = na
 var table panel = na
-float dgNextMin  = na
-int   dgNextCode = na
 if panelModeIn != "Brak" and barstate.islast
     // --- najblizsze open / close sesji: ten sam filtr dni, co rysowanie sesji ---
     string nextName  = "-"
@@ -1465,13 +1440,10 @@ if panelModeIn != "Brak" and barstate.islast
             if not na(oTs) and (na(nextDelta) or dO < nextDelta)
                 nextDelta  := dO
                 nextName   := array.get(sNames, i) + " open"
-                dgNextCode := i * 2
             if not na(cTs) and (na(nextDelta) or dC < nextDelta)
                 nextDelta  := dC
                 nextName   := array.get(sNames, i) + " close"
-                dgNextCode := i * 2 + 1
             nextTip := nextTip + array.get(sNames, i) + ": open " + (na(oTs) ? "-" : str.format_time(oTs, "dd.MM HH:mm", tz)) + ", close " + (na(cTs) ? "-" : str.format_time(cTs, "dd.MM HH:mm", tz)) + "\n"
-    dgNextMin := nextDelta
     string nextTxt = na(nextDelta) ? "-" : nextName + " za " + f_dur(nextDelta)
     nextTip := nextTip + "Godziny w strefie: " + tz
 
@@ -1594,156 +1566,3 @@ if panelModeIn != "Brak" and barstate.islast
         table.cell(panel, 1, rAdr, na(adr) ? "-" : str.tostring(adr, format.mintick), text_color = color.white, text_size = panelTxtSize, text_halign = text.align_right)
         table.cell(panel, 0, rAdrP, "ADR zuzyte", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
         table.cell(panel, 1, rAdrP, (not adrOn or na(pctADR)) ? "-" : str.tostring(pctADR, "#.#") + "%", text_color = color.white, text_size = panelTxtSize, text_halign = text.align_right, tooltip = adrTip)
-
-// =============================================================================
-// TEMP (do usuniecia w etapie 4): ploty diagnostyczne do testow T1-T12,
-// widoczne tylko w Data Window.
-// =============================================================================
-// T1 / T2: godzina otwarcia sesji w strefie wyswietlania, liczona po wystapieniach z 2026 r.
-var int dgUs1430N  = 0
-var int dgUs1530N  = 0
-var int dgUsOtherN = 0
-var int dgUs1430F  = na
-var int dgUs1430L  = na
-var int dgAz0100N  = 0
-var int dgAz0200N  = 0
-var int dgAzOtherN = 0
-var int dgEuOtherN = 0
-var int dgUsSid = na
-var int dgAzSid = na
-var int dgEuSid = na
-var int dgGpSid = na
-var int dgUsOpen = na
-var int dgEuOpen = na
-var int dgGpOpen = na
-var int dgAzEnd  = na
-if sbUs.any and (na(dgUsSid) or sbUs.sid != dgUsSid)
-    dgUsSid  := sbUs.sid
-    dgUsOpen := hour(sbUs.sid, tz) * 60 + minute(sbUs.sid, tz)
-    if year(sbUs.sid, tz) == 2026
-        dgDc = year(sbUs.sid, tz) * 10000 + month(sbUs.sid, tz) * 100 + dayofmonth(sbUs.sid, tz)
-        if dgUsOpen == 870
-            dgUs1430N += 1
-            if na(dgUs1430F)
-                dgUs1430F := dgDc
-            dgUs1430L := dgDc
-        if dgUsOpen == 930
-            dgUs1530N += 1
-        if dgUsOpen != 870 and dgUsOpen != 930
-            dgUsOtherN += 1
-if sbAz.any and (na(dgAzSid) or sbAz.sid != dgAzSid)
-    dgAzSid := sbAz.sid
-    dgAzEnd := hour(sbAz.pe, tz) * 60 + minute(sbAz.pe, tz)
-    if year(sbAz.sid, tz) == 2026
-        dgAzO = hour(sbAz.sid, tz) * 60 + minute(sbAz.sid, tz)
-        if dgAzO == 60
-            dgAz0100N += 1
-        if dgAzO == 120
-            dgAz0200N += 1
-        if dgAzO != 60 and dgAzO != 120
-            dgAzOtherN += 1
-if sbEu.any and (na(dgEuSid) or sbEu.sid != dgEuSid)
-    dgEuSid  := sbEu.sid
-    dgEuOpen := hour(sbEu.sid, tz) * 60 + minute(sbEu.sid, tz)
-    if year(sbEu.sid, tz) == 2026 and dgEuOpen != 540
-        dgEuOtherN += 1
-if sbGp.any and (na(dgGpSid) or sbGp.sid != dgGpSid)
-    dgGpSid  := sbGp.sid
-    dgGpOpen := hour(sbGp.sid, tz) * 60 + minute(sbGp.sid, tz)
-// T3: bary sesji w sobote / niedziele
-var int dgWknd = 0
-dgDow = dayofweek(time, tz)
-if (sbAz.any or sbEu.any or sbUs.any or sbGp.any) and (dgDow == dayofweek.saturday or dgDow == dayofweek.sunday)
-    dgWknd += 1
-// T4: na ktorym barze stoi godzina 09:30 (strefa wyswietlania) i 08:30 ET
-var int dgK0930   = na
-var int dgK0830et = na
-var int dgKeyAllN = 0
-var int dgKeyDupN = 0
-dgKeyAllN += dgKeyAll
-dgKeyDupN += dgKeyDup
-if array.size(keyTs) > 0
-    for i = 0 to array.size(keyTs) - 1
-        dgKt = array.get(keyTs, i)
-        if hour(dgKt, tz) * 60 + minute(dgKt, tz) == 570
-            dgK0930 := hour(time, tz) * 60 + minute(time, tz)
-        if hour(dgKt, nyTz) * 60 + minute(dgKt, nyTz) == 510
-            dgK0830et := hour(time, tz) * 60 + minute(time, tz)
-// T5: High/Low ostatniej zamknietej sesji (niezaleznie od tego, czy przebite)
-float dgUsDoneH = na
-float dgUsDoneL = na
-float dgGpDoneH = na
-float dgGpDoneL = na
-if array.size(stUs.done) > 0
-    dgRu = array.get(stUs.done, array.size(stUs.done) - 1)
-    dgUsDoneH := dgRu.h
-    dgUsDoneL := dgRu.l
-if array.size(stGp.done) > 0
-    dgRg = array.get(stGp.done, array.size(stGp.done) - 1)
-    dgGpDoneH := dgRg.h
-    dgGpDoneL := dgRg.l
-// T10: sweep vs wybicie - licznik na danych + sztuczny przypadek (oczekiwane 12012)
-var int dgSweepN = 0
-var int dgBreakN = 0
-if not na(mkSweep)
-    dgSweepN += 1
-if not na(mkUp) or not na(mkDn)
-    dgBreakN += 1
-dgT10 = f_breakKind(100.0, true, 101.0, 99.0, 99.5) * 10000 + f_breakKind(100.0, true, 101.0, 99.0, 100.5) * 1000 + f_breakKind(100.0, true, 99.9, 99.0, 99.5) * 100 + f_breakKind(100.0, false, 101.0, 99.5, 100.2) * 10 + f_breakKind(100.0, false, 101.0, 99.0, 99.5)
-// T7: liczba obiektow i polozenie etykiet poziomow wzgledem ostatniej swiecy
-int dgMinLblX = na
-if barstate.islast and array.size(g_lvlLabels) > 0
-    for i = 0 to array.size(g_lvlLabels) - 1
-        dgLx = label.get_x(array.get(g_lvlLabels, i)) - bar_index
-        dgMinLblX := na(dgMinLblX) ? dgLx : math.min(dgMinLblX, dgLx)
-plot(dgUs1430N,  "dg us1430N",     display = display.data_window)
-plot(dgUs1530N,  "dg us1530N",     display = display.data_window)
-plot(dgUsOtherN, "dg usOtherN",    display = display.data_window)
-plot(dgUs1430F,  "dg us1430First", display = display.data_window)
-plot(dgUs1430L,  "dg us1430Last",  display = display.data_window)
-plot(dgAz0100N,  "dg az0100N",     display = display.data_window)
-plot(dgAz0200N,  "dg az0200N",     display = display.data_window)
-plot(dgAzOtherN, "dg azOtherN",    display = display.data_window)
-plot(dgEuOtherN, "dg euOtherN",    display = display.data_window)
-plot(dgAzEnd,    "dg azEndMin",    display = display.data_window)
-plot(dgEuOpen,   "dg euOpenMin",   display = display.data_window)
-plot(dgUsOpen,   "dg usOpenMin",   display = display.data_window)
-plot(dgGpOpen,   "dg gpOpenMin",   display = display.data_window)
-plot(dgWknd,     "dg wkndBars",    display = display.data_window)
-plot(dgK0930,    "dg key0930Bar",  display = display.data_window)
-plot(dgK0830et,  "dg key0830etBar", display = display.data_window)
-plot(dgKeyDupN,  "dg keyDupN",     display = display.data_window)
-plot(dgUsDoneH,  "dg usDoneH",     display = display.data_window)
-plot(dgUsDoneL,  "dg usDoneL",     display = display.data_window)
-plot(stUs.live ? stUs.liveH : na, "dg usLiveH", display = display.data_window)
-plot(stUs.live ? stUs.liveL : na, "dg usLiveL", display = display.data_window)
-plot(dgGpDoneH,  "dg gpDoneH",     display = display.data_window)
-plot(dgGpDoneL,  "dg gpDoneL",     display = display.data_window)
-plot(orBars,     "dg orBars",      display = display.data_window)
-plot(orHi,       "dg orHi",        display = display.data_window)
-plot(orLo,       "dg orLo",        display = display.data_window)
-plot(barstate.islast ? array.size(line.all)  : na, "dg lines",  display = display.data_window)
-plot(barstate.islast ? array.size(label.all) : na, "dg labels", display = display.data_window)
-plot(barstate.islast ? array.size(box.all)   : na, "dg boxes",  display = display.data_window)
-plot(dgMinLblX,  "dg minLblX",     display = display.data_window)
-plot(barstate.islast ? array.size(g_mkLabels) : na, "dg mkLabels", display = display.data_window)
-plot(dgRowClr,   "dg rowClear",    display = display.data_window)
-plot(dgLvlN,     "dg lvlN",        display = display.data_window)
-plot(dgGrpN,     "dg grpN",        display = display.data_window)
-plot(dgMaxDist,  "dg maxDistAdr",  display = display.data_window)
-plot(dgOrderOk,  "dg orderOk",     display = display.data_window)
-plot(dgMinGap,   "dg minGapRatio", display = display.data_window)
-plot(mergeThr,   "dg mergeThr",    display = display.data_window)
-plot(visOk ? 1 : 0, "dg visOk",    display = display.data_window)
-plot(dgSweepN,   "dg sweepN",      display = display.data_window)
-plot(dgBreakN,   "dg breakN",      display = display.data_window)
-plot(dgT10,      "dg t10code",     display = display.data_window)
-plot(array.size(calTs), "dg calN", display = display.data_window)
-plot(calBad,     "dg calBad",      display = display.data_window)
-plot(na(calNextTs) ? na : (calNextTs - timenow) / 60000.0, "dg calNextMin", display = display.data_window)
-plot(dgCalMk,    "dg calMarkers",  display = display.data_window)
-plot(dgNextMin,  "dg nextMin",     display = display.data_window)
-plot(dgNextCode, "dg nextCode",    display = display.data_window)
-plot(pdh,        "dg pdh",         display = display.data_window)
-plot(pdl,        "dg pdl",         display = display.data_window)
-plot(ccVal,      "dg ccVal",       display = display.data_window)
