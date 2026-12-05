@@ -312,8 +312,9 @@ f_zone(string _z) =>
         r := "UTC"
     else
         known = array.from("Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland")
-        if array.includes(known, _z)
-            r := _z
+        for kz in known
+            if str.upper(kz) == u
+                r := kz
     r
 
 // Parsuje kalendarz makro: wpisy "RRRR-MM-DD HHMM STREFA Nazwa" rozdzielone
@@ -321,7 +322,7 @@ f_zone(string _z) =>
 // bledne sa pomijane. Zwraca liczbe pominietych wpisow.
 f_parseCal(string _txt, array<int> _outTs, array<string> _outNm) =>
     int bad = 0
-    clean = str.replace_all(str.replace_all(_txt, "\n", ";"), "\r", "")
+    clean = str.replace_all(_txt, "\n", ";")
     for raw in str.split(clean, ";")
         tok = array.new<string>()
         for piece in str.split(raw, " ")
@@ -692,7 +693,7 @@ liveStyleIn  = input.string("dotted", "Styl linii sesji trwajacej", options = ["
 hlWidth      = input.int(1, "Grubosc linii High/Low", minval = 1, maxval = 5, group = g_hl)
 
 // --- Poziomy: wyglad, filtr, etykiety (wspolne dla sesji i poziomow referencyjnych) ---
-lvlExtendIn   = input.string("krotki odcinek", "Zasieg linii poziomow", options = ["krotki odcinek", "od zmiany poziomu", "caly wykres"], group = g_lvl, tooltip = "'krotki odcinek' = linia tylko od ostatniej swiecy do kolumny etykiet (swiece zostaja czyste). 'od zmiany poziomu' = linia zaczyna sie tam, gdzie poziom powstal (np. PDH od poczatku dnia, High sesji od swiecy, ktora go zrobila). 'caly wykres' = linia przez cala szerokosc.")
+lvlExtendIn   = input.string("krotki odcinek", "Zasieg linii poziomow", options = ["krotki odcinek", "od zmiany poziomu", "caly wykres"], group = g_lvl, tooltip = "'krotki odcinek' = linia zaczyna sie tuz ZA ostatnia swieca i konczy przy etykiecie (na swiecach nie lezy nic). 'od zmiany poziomu' = linia zaczyna sie tam, gdzie poziom powstal (np. PDH od poczatku dnia, High sesji od swiecy, ktora go zrobila). 'caly wykres' = linia przez cala szerokosc.")
 colOff        = input.int(3, "Kolumna etykiet: odsuniecie od ostatniej swiecy (bary)", minval = 2, maxval = 100, group = g_lvl, tooltip = "Etykiety stoja za ostatnia swieca, wiec wykres potrzebuje wolnego miejsca po prawej stronie (przesun wykres w lewo albo zwieksz prawy margines w ustawieniach TradingView).")
 showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
@@ -760,8 +761,8 @@ colPost    = input.color(color.new(#00C853, 62), "Kolor: post-market", group = g
 
 // --- Pasek statusu / panel ---
 panelModeIn   = input.string("Pasek statusu", "Tryb", options = ["Pasek statusu", "Pelny panel", "Brak"], group = g_panel, tooltip = "Pasek statusu: jeden wiersz (sesja, czas, najblizsze zdarzenie, ADR, DO, WO, najblizsze poziomy, kalendarz); szczegoly w tooltipach komorek. Pelny panel: tabela w ukladzie z v12.")
-barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel)
-panelPos      = input.string("middle_left", "Pelny panel: pozycja", options = ["middle_left", "middle_right", "top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"], group = g_panel)
+barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Gorna krawedz wykresu jest wolna od innych elementow wskaznika, dlatego pasek domyslnie stoi tam. Pozycje dolne zaslaniaja fragment wstazki sesji i moga dotykac rzedu napisow czasu; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
+panelPos      = input.string("top_left", "Pelny panel: pozycja", options = ["top_left", "middle_left", "bottom_left", "top_center", "bottom_center", "top_right", "middle_right", "bottom_right"], group = g_panel, tooltip = "Pelny panel to duza tabela i zawsze zaslania fragment wykresu. Lewa strona zaslania tylko starsze swiece; prawa strona zaslania kolumne etykiet poziomow.")
 panelSizeIn   = input.string("small", "Rozmiar tekstu", options = ["tiny", "small", "normal"], group = g_panel)
 panelBgCol    = input.color(#0B0E14, "Tlo", group = g_panel)
 panelBgTrans  = input.int(5, "Tlo: przezroczystosc", minval = 0, maxval = 100, group = g_panel)

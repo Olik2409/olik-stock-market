@@ -89,6 +89,10 @@ poprawne przez cały rok bez ręcznego przestawiania, kilka nowych funkcji.
 - Nowa sesja jest rozpoznawana po dacie, a nie tylko po przerwie w świecach
   (na akcjach po ostatniej świecy sesji od razu następuje pierwsza świeca kolejnej).
 - Pusty stan w pasku i panelu to `-`.
+- Pełny panel (opcja) stoi domyślnie w lewym górnym rogu, żeby nie zasłaniał
+  ostatnich świec ani kolumny etykiet.
+- Cash close i poziomy sesji na akcjach: po zamknięciu giełdy liczy się właśnie
+  zakończona sesja, a nie poprzednia.
 - Zero ostrzeżeń kompilatora (było 42).
 
 ### Usunięte
@@ -109,3 +113,31 @@ Format bez zmian względem v12: `OLIK | EU OPEN 0900-1730 WAW | EURUSD`,
 `OLIK | KEY HOUR 15:30 WAW | NAS100`, `OLIK | SWEEP EU HIGH 1.0845 | EURUSD`.
 Okno sesji jest podawane w strefie wyświetlania. Nowe: `AZJA OPEN/CLOSE`, `EU CLOSE`,
 `GPW OPEN/CLOSE`, `BREAKOUT ... HIGH/LOW`.
+
+### Ograniczenia
+
+- Kolumna etykiet stoi za ostatnią świecą, więc wykres potrzebuje wolnego miejsca po
+  prawej stronie (prawy margines).
+- Próg scalania etykiet jest liczony dla automatycznej skali cen. Po ręcznym
+  ściśnięciu skali albo na bardzo niskim panelu trzeba zwiększyć
+  `Prog scalania etykiet`.
+- Wskaźnik czyta widoczny zakres wykresu, więc TradingView przelicza go przy
+  przewijaniu i zmianie powiększenia.
+- Linie `od zmiany poziomu` i `caly wykres`, obrysy sesji oraz pionowe linie
+  przechodzą przez świece z natury rzeczy; domyślny widok ich nie używa.
+- Fazy rozszerzone USA są liczone z własnych okien czasu w strefie Nowego Jorku
+  i pojawiają się tylko wtedy, gdy wykres ma włączone notowania poza sesją regularną.
+
+### Migracja z v12
+
+1. Wklej nowy kod do edytora Pine i dodaj wskaźnik do wykresu. Lista ustawień jest
+   inna niż w v12, więc w oknie ustawień wybierz `Przywróć domyślne`.
+2. Godziny sesji są teraz w czasie giełdy, a nie w czasie warszawskim. Jeśli w v12
+   miałeś własne godziny, wpisz je w strefie giełdy i nie przestawiaj ich przy
+   zmianie czasu.
+3. Wybierz preset widoku (na start `Standard`). Na GPW włącz sesję `GPW`, na akcjach
+   wybierz bazę poziomów dziennych.
+4. Zostaw po prawej stronie wykresu margines około 15-20 świec na kolumnę etykiet.
+5. Utwórz alert `Dowolne wywołanie funkcji alert()` na nowej wersji. Teksty alertów
+   mają ten sam format, ale alert przebicia High/Low i alert close sesji przychodzą
+   na zamknięciu świecy.
