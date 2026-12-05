@@ -1,0 +1,100 @@
+# Changelog: OLIK Session Map
+
+Plik: `indicators/olik-session-map.pine` (Pine Script v6).
+
+## v13.0
+
+Przebudowa z v12.0. Trzy cele w tej kolejności: czytelny wykres, godziny sesji
+poprawne przez cały rok bez ręcznego przestawiania, kilka nowych funkcji.
+
+### Dodane
+
+- **Preset widoku** (`Minimal` / `Standard` / `Pelny` / `Wlasny`). Preset decyduje, ile
+  warstw jest na wykresie; każdy element ma dodatkowo własny przełącznik.
+  `Wlasny` oznacza, że decydują wyłącznie przełączniki.
+- **Silnik czasu w strefach giełd.** Każda sesja ma własną strefę, godziny i dni
+  robocze: Azja `0900-1530 Asia/Tokyo`, EU `0900-1730 Europe/Berlin`,
+  USA `0930-1600 America/New_York`, GPW `0900-1705 Europe/Warsaw`. Zmiany czasu
+  rozliczają się same.
+- **`AZJA: zakres`**: `Kasowa Tokio` albo `Do otwarcia EU` (Azja kończy się dokładnie
+  w chwili otwarcia sesji EU).
+- **High/Low sesji z barów 5-minutowych**, identyczny na M5, M15, M30 i H1, także gdy
+  sesja zaczyna się albo kończy w połowie świecy.
+- **Kolumna poziomów** przy prawej krawędzi: krótkie kody (`AS H`, `EU L`, `US H`,
+  `PDH`, `PDL`, `DO`, `WO`, `PWH`, `PMH`, `CC`...), etykieta zawsze za końcem swojej
+  linii, cena w tooltipie etykiety.
+- **Scalanie etykiet**: poziomy leżące bliżej niż próg dostają jedną etykietę
+  (np. `PDH · US H`) na cenie wyższego. Etykiety nie są przesuwane, więc ich
+  kolejność zawsze odpowiada kolejności cen.
+- **Filtr bliskości** `K x ADR` (default 1,5): dalsze poziomy nie są rysowane.
+- **Limit linii i etykiet** dla presetów Minimal i Standard (default 10 i 8);
+  przy nadmiarze odpadają najmniej ważne poziomy.
+- **Wstążka sesji**: jeden cienki rząd znaczników na dole wykresu, z osobnym kolorem
+  overlapu EU-USA. Style sesji: `Wstazka` / `Obrys` / `Box` / `Brak`.
+- **Pasek statusu**: jeden wiersz (sesja, czas, najbliższe zdarzenie, ADR, DO, WO,
+  najbliższy poziom nad i pod ceną, najbliższe wydarzenie kalendarza), szczegóły
+  w tooltipach komórek. Nowe pozycje `top_center` i `bottom_center`.
+- **Sweep kontra wybicie**: przebicie High/Low sesji jest klasyfikowane na zamknięciu
+  świecy (bez repaintu). Krzyżyk = sweep, trójkąt = wybicie. Dwa teksty alertu:
+  `OLIK | SWEEP ...` i `OLIK | BREAKOUT ...`.
+- **`Po przebiciu`**: `Usun` (linia i etykieta znikają, zostaje znacznik) albo `Wygas`
+  (ucięta, przygaszona linia bez etykiety).
+- **`Trzymaj nieprzebite poziomy z X poprzednich sesji`** (default 1), liczone osobno
+  dla każdego typu sesji. Starsze poziomy mają przedrostek `p` (np. `pEU H`).
+- **Cash close USA (`CC`)**: zamknięcie ostatniej zakończonej sesji regularnej USA.
+  Tryb `Auto` włącza poziom na indeksach USA i CFD na nie.
+- **Kalendarz makro** wklejany w ustawieniach (`RRRR-MM-DD HHMM STREFA Nazwa; ...`):
+  znaczniki także w przyszłości, najbliższe wydarzenie w pasku statusu, błędne wpisy
+  pomijane z licznikiem w tooltipie.
+- **USA: fazy rozszerzone** (nocna, pre-market, post-market) jako segmenty wstążki,
+  tylko akcje i ETF-y USA, preset Pelny.
+- **Baza poziomów dziennych** dla akcji i ETF: sesja regularna (RTH) albo sesja wykresu.
+- **Statystyka sesji** w tooltipie paska: zasięg sesji jako procent średniej z 20 sesji
+  danego typu oraz status High/Low poprzedniej sesji (nietknięty / zdjęty / wybity).
+- **Alerty open i close dla każdej włączonej sesji** (wcześniej tylko EU open, USA open
+  i USA close).
+
+### Zmienione
+
+- Kluczowe godziny: trzy listy, każda w swojej strefie (Europa `Europe/Warsaw`, USA
+  `America/New_York`, Azja `Asia/Tokyo`). Godzina stoi na świecy, która ją zawiera
+  (na H1 godzina 09:30 stoi na świecy 09:00). Znacznik to mały trójkąt na górnej
+  krawędzi, tylko dla ostatniego dnia; pionowa linia i napis z godziną są opcjonalne.
+- Kolory: trzy kolory sesji, jedna szarość dla poziomów referencyjnych (PDH/PDL o ton
+  jaśniejsze), jeden kolor akcentu. Horyzont poziomu rozróżnia styl linii: dzienne
+  kropkowane, tygodniowe kreskowane, miesięczne i roczne ciągłe.
+- Linie poziomów: domyślnie krótki odcinek od ostatniej świecy do kolumny etykiet.
+  Opcje `od zmiany poziomu` i `caly wykres` zostały.
+- Średni zasięg sesji liczony z 20 sesji danego typu (własny input), niezależnie od
+  liczby sesji na wykresie.
+- Opening Range liczony z czasu (`[start, start + długość)`), więc 30 minut na M15 to
+  dokładnie 2 świece. Osobny limit boxów.
+- Countdown w pasku używa tego samego filtra dni co rysowanie sesji.
+- Alert kluczowej godziny nie wychodzi, gdy w tej samej minucie był alert open albo
+  close sesji.
+- Alert przebicia session High/Low wychodzi na zamknięciu świecy (wcześniej w chwili
+  przebicia), bo dopiero wtedy wiadomo, czy to sweep, czy wybicie.
+- Alert close sesji wychodzi na zamknięciu ostatniej świecy sesji.
+- Nowa sesja jest rozpoznawana po dacie, a nie tylko po przerwie w świecach
+  (na akcjach po ostatniej świecy sesji od razu następuje pierwsza świeca kolejnej).
+- Pusty stan w pasku i panelu to `-`.
+- Zero ostrzeżeń kompilatora (było 42).
+
+### Usunięte
+
+- Ręczne przestawianie godzin przy zmianie czasu oraz przełącznik "pomiń weekend"
+  (zastąpione strefami giełd i dniami sesji).
+- Rozsuwanie etykiet w pionie (`f_deconflictGroup`, `f_deconflictSessions`).
+- Limit "N sesji łącznie" (`keepN`): każdy typ sesji ma własne limity.
+- Moduł "Okno makro" (tło i etykieta `US DATA`).
+- Tło (`bgcolor`) overlapu EU-USA: overlap jest teraz kolorem na wstążce.
+- Osobne kolory i style każdego poziomu referencyjnego oraz ustawienia pozycji
+  etykiet High/Low.
+
+### Nazwy alertów
+
+Format bez zmian względem v12: `OLIK | EU OPEN 0900-1730 WAW | EURUSD`,
+`OLIK | USA OPEN 1530-2200 WAW | NAS100`, `OLIK | USA CLOSE 1530-2200 WAW | NAS100`,
+`OLIK | KEY HOUR 15:30 WAW | NAS100`, `OLIK | SWEEP EU HIGH 1.0845 | EURUSD`.
+Okno sesji jest podawane w strefie wyświetlania. Nowe: `AZJA OPEN/CLOSE`, `EU CLOSE`,
+`GPW OPEN/CLOSE`, `BREAKOUT ... HIGH/LOW`.
