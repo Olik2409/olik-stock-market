@@ -25,7 +25,13 @@ poprawne przez cały rok bez ręcznego przestawiania, kilka nowych funkcji.
   linii, cena w tooltipie etykiety.
 - **Scalanie etykiet**: poziomy leżące bliżej niż próg dostają jedną etykietę
   (np. `PDH · US H`) na cenie wyższego. Etykiety nie są przesuwane, więc ich
-  kolejność zawsze odpowiada kolejności cen.
+  kolejność zawsze odpowiada kolejności cen, a dwie etykiety nigdy nie stoją bliżej
+  siebie niż próg. Próg to 3,5% widocznego zakresu cen i rośnie z rozmiarem czcionki.
+- **Jedna linia dla poziomów na tej samej cenie**: gdy dwa poziomy wypadają na
+  (prawie) tej samej cenie, rysowana jest linia ważniejszego, a etykieta wymienia oba.
+- **Rząd napisów czasu pod świecami**: godziny (opcja) i wydarzenia kalendarza stoją
+  w jednym rzędzie tuż pod najniższą świecą. Napisy bliskie w czasie są łączone
+  w jeden, a rząd omija poziomy, które wypadają w tym miejscu.
 - **Filtr bliskości** `K x ADR` (default 1,5): dalsze poziomy nie są rysowane.
 - **Limit linii i etykiet** dla presetów Minimal i Standard (default 10 i 8);
   przy nadmiarze odpadają najmniej ważne poziomy.
@@ -58,13 +64,18 @@ poprawne przez cały rok bez ręcznego przestawiania, kilka nowych funkcji.
 
 - Kluczowe godziny: trzy listy, każda w swojej strefie (Europa `Europe/Warsaw`, USA
   `America/New_York`, Azja `Asia/Tokyo`). Godzina stoi na świecy, która ją zawiera
-  (na H1 godzina 09:30 stoi na świecy 09:00). Znacznik to mały trójkąt na górnej
-  krawędzi, tylko dla ostatniego dnia; pionowa linia i napis z godziną są opcjonalne.
+  (na H1 godzina 09:30 stoi na świecy 09:00). Znacznik to mały trójkąt w rzędzie
+  wstążki sesji na dole wykresu (górną krawędź zajmuje pasek statusu), tylko dla
+  ostatniego dnia; pionowa linia i napis z godziną są opcjonalne.
+- Pionowe linie open i close sesji (dawny "auto-anchor") nie mają już napisów:
+  open to linia kreskowana, close kropkowana, obie w kolorze sesji.
+- Sesja, której planowany koniec już minął, jest pokazywana jako zamknięta, także
+  gdy po jej ostatniej świecy nie ma jeszcze kolejnej (akcje po zamknięciu giełdy).
 - Kolory: trzy kolory sesji, jedna szarość dla poziomów referencyjnych (PDH/PDL o ton
   jaśniejsze), jeden kolor akcentu. Horyzont poziomu rozróżnia styl linii: dzienne
   kropkowane, tygodniowe kreskowane, miesięczne i roczne ciągłe.
-- Linie poziomów: domyślnie krótki odcinek od ostatniej świecy do kolumny etykiet.
-  Opcje `od zmiany poziomu` i `caly wykres` zostały.
+- Linie poziomów: domyślnie krótki odcinek za ostatnią świecą, do kolumny etykiet
+  (nic nie leży na świecach). Opcje `od zmiany poziomu` i `caly wykres` zostały.
 - Średni zasięg sesji liczony z 20 sesji danego typu (własny input), niezależnie od
   liczby sesji na wykresie.
 - Opening Range liczony z czasu (`[start, start + długość)`), więc 30 minut na M15 to
