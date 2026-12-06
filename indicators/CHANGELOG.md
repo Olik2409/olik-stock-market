@@ -2,11 +2,10 @@
 
 Plik: `indicators/olik-session-map.pine` (Pine Script v6).
 
-## v13.1 (w toku)
+## v13.1
 
-Runda poprawek po audycie v13.0 na żywym wykresie. Silnik czasu, poziomy
-i klasyfikacja przebić są bez zmian. Gotowe są poprawki 1 i 2; kolejne dojdą do tej
-sekcji.
+Runda poprawek po audycie v13.0 na żywym wykresie. Silnik czasu i poziomy są bez
+zmian; klasyfikacja przebić w trybie domyślnym daje te same wyniki co w v13.0.
 
 ### Zmienione
 
@@ -24,9 +23,23 @@ sekcji.
   osobnym odcinkiem w swoim kolorze. Rysowane są tylko odcinki z widocznego okna,
   najwyżej 60.
 - **Kluczowe godziny** to małe trójkąty w rzędzie wstążki (jeden na świecę, godzina
-  w tooltipie). Rząd napisów czasu (`Godzina przy znaczniku`) leży pod wstążką.
+  w tooltipie). Rząd napisów godzin (`Godzina przy znaczniku`) leży pod wstążką.
 - Gdy w miejscu rzędu wstążki leży narysowany poziom, rząd schodzi tuż pod niego,
   żeby linia poziomu nie pokrywała się ze wstążką.
+- **Pasek statusu v2: dwa wiersze, sześć kolumn, teksty do 16 znaków.**
+  - Wiersz 1: `Sesja` (trwająca sesja i czas do jej końca, w nakładaniu do
+    najbliższego końca; kolor i tło sesji; `poza sesja` albo `rynek zamkniety`),
+    `Nastepne` (najbliższe otwarcie sesji, nigdy zamknięcie; powyżej 24 godzin dzień
+    tygodnia i godzina), `Godzina` (najbliższa kluczowa godzina dnia; godzina makro
+    w kolorze akcentu, mniej niż 15 minut przed nią tło w kolorze akcentu).
+  - Wiersz 2: `ADR` (poniżej 50% szary, 50-90% biały, 90-120% bursztynowy, powyżej
+    120% czerwony), `Zasieg sesji` (procent średniej z N sesji), `D` i `W` (zmiana
+    względem otwarcia dnia i tygodnia), najbliższy poziom nad i pod ceną (kolor
+    akcentu, gdy bliżej niż 0,10 ADR).
+  - Zegar zniknął z paska (wraca opcją `Zegar w pasku`). Tooltip komórki sesji
+    zawiera bilans sesji dnia, np. `AZJA -0,42% | EU +0,11% | USA -1,63%`.
+- **`Zasieg linii poziomow`** ma teraz domyślnie wartość `od zmiany poziomu`.
+- Input `Zmiana wzgledem Day open i Weekly open` nazywa się `Zmiana dnia i tygodnia (D, W)`.
 - Limit linii wskaźnika podniesiony z 200 do 500 (wstążka to do 60 dodatkowych linii).
 
 ### Dodane
@@ -34,6 +47,37 @@ sekcji.
 - **`Skala TradingView: tylko wykres ceny`** (domyślnie OFF). Włącz, jeśli w menu skali
   cen TradingView masz zaznaczone `Scale price chart only`: próg scalania jest wtedy
   liczony z samych świec.
+- **`Sesje na akcjach: tylko gielda macierzysta`** (domyślnie ON). Na akcjach
+  i funduszach widać tylko sesję giełdy instrumentu: `America/New_York` to USA,
+  `Europe/Warsaw` to GPW (włącza się sama), inne strefy europejskie to EU,
+  `Asia/Tokyo` to AZJA. Dla FX, CFD, crypto i kontraktów nic się nie zmienia.
+- **`Klasyfikacja przebicia na zamknieciu`**: `swiecy wykresu` (domyślnie, jak dotąd),
+  `5m`, `15m` albo `1h`. Przy stałym interwale klasyfikacja sweep / wybicie jest taka
+  sama na każdym interwale wykresu. Bez repaintu.
+- **Pasek statusu**: `Uklad paska` (`2 wiersze` / `1 wiersz`), przełączniki komórek
+  (`Komorka: sesja...`, `nastepne otwarcie`, `kluczowa godzina`, `zasieg sesji`),
+  `Wiersz 3: bilans sesji`, `Zegar w pasku`.
+
+### Usunięte
+
+- **Kalendarz makro**: grupa inputów `Kalendarz makro`, znaczniki i pionowe linie
+  wydarzeń oraz komórka kalendarza w pasku. Rząd napisów pod wstążką zostaje tylko
+  dla opcji `Godzina przy znaczniku`.
+- Trzy znaczniki `plotshape` wstążki i kluczowych godzin (zastąpione odcinkami
+  i etykietami). Jeśli miałeś zmienione ich style w zakładce Styl, te ustawienia
+  przestają istnieć.
+
+### Ustawienia TradingView
+
+- Kolumna etykiet wymaga prawego marginesu co najmniej 25 barów (Ustawienia wykresu,
+  Płótno, Marginesy, Prawy). Przy domyślnych 10 barach etykiety są obcinane przez oś cen.
+
+### Migracja z v13.0
+
+- Kolejność inputów się zmieniła (doszły nowe, kalendarz zniknął). Po wklejeniu nowego
+  kodu sprawdź zapisane ustawienia wskaźnika, a najlepiej przywróć domyślne i ustaw
+  je ponownie.
+- Nazwy i formaty alertów są bez zmian.
 
 ## v13.0
 

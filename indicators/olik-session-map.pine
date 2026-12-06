@@ -22,14 +22,21 @@
 //   - Poziomy dalsze niz K x ADR od ceny nie sa rysowane.
 //   - Pod swiecami: wstazka sesji (odcinki) i kluczowe godziny (trojkaty) w jednym
 //     rzedzie, 3% zakresu widocznych swiec pod najnizszym widocznym low. Pod nia
-//     opcjonalny rzad napisow czasu (kalendarz, godziny).
-//   - Gora wykresu: jednowierszowy pasek statusu.
+//     opcjonalny rzad napisow godzin.
+//   - Gora wykresu: pasek statusu w dwoch wierszach (sesja, nastepne otwarcie,
+//     kluczowa godzina; ADR, zasieg sesji, dzien, tydzien, poziom nad i pod cena).
 //   - Preset widoku (Minimal / Standard / Pelny / Wlasny) decyduje, ile warstw
 //     jest na wykresie.
-// Kolumna etykiet potrzebuje wolnego miejsca po prawej stronie wykresu (prawy
-// margines). Prog scalania jest liczony z zakresu, ktory TradingView pokazuje na
-// osi cen: przy domyslnej autoskali to widoczne swiece, narysowane poziomy i rzad
-// wstazki (TradingView wlicza linie i etykiety wskaznika do skali).
+//
+// USTAWIENIA TRADINGVIEW.
+//   - Kolumna etykiet wymaga prawego marginesu co najmniej 25 barow (Ustawienia
+//     wykresu -> Plotno -> Marginesy -> Prawy). Przy domyslnych 10 barach etykiety
+//     sa obcinane przez os cen.
+//   - Prog scalania etykiet jest liczony z zakresu, ktory TradingView pokazuje na
+//     osi cen: przy domyslnej autoskali to widoczne swiece, narysowane poziomy i rzad
+//     wstazki (TradingView wlicza linie i etykiety wskaznika do skali). Jesli skala
+//     ma wlaczone "Scale price chart only", wlacz input "Skala TradingView: tylko
+//     wykres ceny".
 //
 // INTERWALY. Sesje sa rysowane do interwalu z inputa "Sesje rysuj do interwalu"
 // (default 1H). Powyzej wskaznik pokazuje same poziomy i pasek statusu (tryb HTF).
@@ -200,19 +207,38 @@ f_sessBar(array<int> _t, array<float> _h, array<float> _l, array<float> _c, int 
                 sb.postC := array.get(_c, i)
     sb
 
-// Najblizsze przyszle wystapienie godziny _min (minuty od polnocy) w strefie _tz
+// Najblizsze po chwili _now wystapienie godziny _min (minuty od polnocy) w strefie _tz
 // w dniu nalezacym do _days. Ten sam filtr dni, co w rysowaniu sesji.
 // _shiftMin > 0: dzien sprawdzamy o tyle minut wczesniej (koniec sesji nocnej
 // nalezy do dnia, w ktorym sesja sie zaczela).
-f_nextSessTs(int _min, string _tz, string _days, int _shiftMin) =>
+f_nextTs(int _now, int _min, string _tz, string _days, int _shiftMin) =>
     int res = na
     for k = 0 to 7
         if na(res)
-            base = timenow + k * 86400000
+            base = _now + k * 86400000
             ts = timestamp(_tz, year(base, _tz), month(base, _tz), dayofmonth(base, _tz), int(_min / 60), _min % 60, 0)
-            if ts > timenow and f_dayOk(ts - _shiftMin * 60000, _tz, _days)
+            if ts > _now and f_dayOk(ts - _shiftMin * 60000, _tz, _days)
                 res := ts
     res
+
+// Tekst komorki paska statusu: najwyzej 16 znakow
+f_fit(string _s) =>
+    str.length(_s) > 16 ? str.substring(_s, 0, 16) : _s
+
+// Kolor komorki ADR: 0 szary (< 50%), 1 bialy (50-90%), 2 bursztynowy (90-120%), 3 czerwony (> 120%)
+f_adrCode(float _p) =>
+    na(_p) or _p < 50 ? 0 : _p < 90 ? 1 : _p <= 120 ? 2 : 3
+
+f_adrCol(int _c) =>
+    _c == 0 ? color.gray : _c == 1 ? color.white : _c == 2 ? #FFB300 : #EF5350
+
+// Dopisuje komorke do wiersza paska statusu (tekst, kolor tekstu, tlo, tooltip)
+f_addCell(array<string> _t, array<color> _c, array<color> _b, array<string> _p, string _txt, color _tc, color _bg, string _tip) =>
+    array.push(_t, _txt)
+    array.push(_c, _tc)
+    array.push(_b, _bg)
+    array.push(_p, _tip)
+    0
 
 // Kluczowe godziny: godzine HHMM w strefie _zone przypisujemy do bara, ktory ja
 // ZAWIERA (time <= ts < time_close), a nie do pierwszego bara po niej.
@@ -306,73 +332,6 @@ f_breakKind(float _lvl, bool _isHigh, float _h, float _l, float _c) =>
             k := _c < _lvl ? 2 : 1
     k
 
-// Strefa wpisu kalendarza: skrot (NY, WAW, LON, TOK, UTC) albo pelna nazwa IANA
-// z listy obslugiwanych. Nieznana strefa -> na, czyli wpis zostanie pominiety.
-f_zone(string _z) =>
-    u = str.upper(_z)
-    string r = na
-    if u == "NY" or u == "ET"
-        r := "America/New_York"
-    else if u == "WAW" or u == "PL"
-        r := "Europe/Warsaw"
-    else if u == "LON" or u == "UK"
-        r := "Europe/London"
-    else if u == "TOK" or u == "JP"
-        r := "Asia/Tokyo"
-    else if u == "UTC" or u == "GMT"
-        r := "UTC"
-    else
-        known = array.from("Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland")
-        for kz in known
-            if str.upper(kz) == u
-                r := kz
-    r
-
-// Parsuje kalendarz makro: wpisy "RRRR-MM-DD HHMM STREFA Nazwa" rozdzielone
-// srednikiem (albo nowa linia). Poprawne wpisy trafiaja do _outTs / _outNm,
-// bledne sa pomijane. Zwraca liczbe pominietych wpisow.
-f_parseCal(string _txt, array<int> _outTs, array<string> _outNm) =>
-    int bad = 0
-    clean = str.replace_all(_txt, "\n", ";")
-    for raw in str.split(clean, ";")
-        tok = array.new<string>()
-        for piece in str.split(raw, " ")
-            if str.length(piece) > 0
-                array.push(tok, piece)
-        nTok = array.size(tok)
-        if nTok > 0
-            bool ok   = nTok >= 4
-            int  evTs = na
-            if ok
-                dp  = str.split(array.get(tok, 0), "-")
-                hmS = array.get(tok, 1)
-                hm  = str.tonumber(hmS)
-                zn  = f_zone(array.get(tok, 2))
-                if array.size(dp) != 3 or na(hm) or na(zn) or str.length(hmS) != 4
-                    ok := false
-                else
-                    yy = str.tonumber(array.get(dp, 0))
-                    mo = str.tonumber(array.get(dp, 1))
-                    dd = str.tonumber(array.get(dp, 2))
-                    if na(yy) or na(mo) or na(dd)
-                        ok := false
-                    else
-                        hh = int(hm / 100)
-                        mi = int(hm) - hh * 100
-                        if yy < 2000 or yy > 2100 or mo < 1 or mo > 12 or dd < 1 or dd > 31 or hm < 0 or hh > 23 or mi > 59
-                            ok := false
-                        else
-                            evTs := timestamp(zn, int(yy), int(mo), int(dd), hh, mi, 0)
-            if ok
-                string nm = ""
-                for q = 3 to nTok - 1
-                    nm := nm == "" ? array.get(tok, q) : nm + " " + array.get(tok, q)
-                array.push(_outTs, evTs)
-                array.push(_outNm, nm)
-            else
-                bad += 1
-    bad
-
 // =============================================================================
 // FUNKCJA: przebicia poziomow zamknietych sesji danego typu.
 // Wolana tylko na ZAMKNIETYM barze. Dla kazdego nietknietego High/Low sprawdza,
@@ -425,7 +384,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, string _nam
 // sesji od razu nastepuje pierwszy bar sesji z kolejnego dnia.
 // Zwraca ceny do znacznikow przebicia: [sweep, wybicie gora, wybicie dolem].
 // =============================================================================
-f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _fade, string _sty, int _wid, array<line> _faded, int _fadedKeep, bool _alertBreak, bool _aa) =>
+f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _fade, string _sty, int _wid, array<line> _faded, int _fadedKeep, bool _alertBreak, bool _aa, bool _fix, array<float> _kh, array<float> _kl, array<float> _kc, array<float> _ph, array<float> _pl, array<float> _pc) =>
     float mkS = na
     float mkU = na
     float mkD = na
@@ -449,7 +408,15 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int 
                 array.push(_st.vlines, line.new(bar_index - 1, low, bar_index - 1, high, xloc = xloc.bar_index, extend = extend.both, color = color.new(_col, 60), style = line.style_dotted, width = 1))
             // Sesja skonczyla sie w polowie poprzedniego bara: jego czesc PO sesji mogla
             // juz przebic swiezy poziom (starsze rekordy sprawdzil caly tamten bar).
-            if barstate.isconfirmed and not na(_st.pendH)
+            if barstate.isconfirmed and _fix
+                // staly interwal klasyfikacji: ta sama czesc bara, swieca po swiecy
+                if array.size(_ph) > 0
+                    for k = 0 to array.size(_ph) - 1
+                        [q1, q2, q3] = f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
+                        mkS := na(q1) ? mkS : q1
+                        mkU := na(q2) ? mkU : q2
+                        mkD := na(q3) ? mkD : q3
+            else if barstate.isconfirmed and not na(_st.pendH)
                 [p1, p2, p3] = f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
                 mkS := p1
                 mkU := p2
@@ -489,7 +456,16 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int 
                 box.set_bottom(_st.curBox, _st.liveL)
                 box.set_right(_st.curBox, bar_index)
         // 3) przebicia poziomow zamknietych sesji: tylko na ZAMKNIETYM barze (bez repaintu)
-        if barstate.isconfirmed
+        if barstate.isconfirmed and _fix
+            // staly interwal klasyfikacji: kazda swieca tego interwalu domknieta na tym
+            // barze wykresu jest sprawdzana osobno, w kolejnosci czasu
+            if array.size(_kh) > 0
+                for k = 0 to array.size(_kh) - 1
+                    [c1, c2, c3] = f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
+                    mkS := na(c1) ? mkS : c1
+                    mkU := na(c2) ? mkU : c2
+                    mkD := na(c3) ? mkD : c3
+        else if barstate.isconfirmed
             [b1, b2, b3] = f_checkBreaks(_st, high, low, close, bar_index, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
             mkS := na(b1) ? mkS : b1
             mkU := na(b2) ? mkU : b2
@@ -626,7 +602,6 @@ g_hl    = "Session High/Low"
 g_lvl   = "Poziomy: wyglad, filtr, etykiety"
 g_ref   = "Poziomy referencyjne"
 g_keyh  = "Kluczowe godziny"
-g_cal   = "Kalendarz makro"
 g_or    = "Opening Range"
 g_ext   = "USA: fazy rozszerzone"
 g_panel = "Pasek statusu / panel"
@@ -637,11 +612,11 @@ g_alert = "Alerty"
 // =============================================================================
 
 // --- Widok ---
-presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, pasek statusu. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), znaczniki kluczowych godzin, Cash close USA, kalendarz. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO, Opening Range i fazy rozszerzone USA. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
+presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, pasek statusu. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), znaczniki kluczowych godzin, Cash close USA. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO, Opening Range i fazy rozszerzone USA. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
 tz             = input.string("Europe/Warsaw", "Strefa wyswietlania", options = ["Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland", "UTC"], group = g_view, tooltip = "Sluzy WYLACZNIE do pokazywania godzin w pasku statusu, na znacznikach i w alertach. Godziny sesji sa liczone w strefach gield (grupa Sesje), wiec zmiany czasu rozliczaja sie same.")
 maxSessTfIn    = input.string("1h", "Sesje rysuj do interwalu", options = ["5m", "15m", "30m", "1h", "2h", "4h"], group = g_view, tooltip = "Powyzej tego interwalu sesje i kluczowe godziny NIE sa rysowane - jedna swieca obejmowalaby kilka sesji. Na H4/D1/W1/M1 wskaznik pokazuje same poziomy i pasek statusu (tryb HTF). High/Low sesji jest identyczny na M5-H1; powyzej H1 granice sesji przestaja pasowac do swiec.")
 autoHideLevels = input.bool(true, "Auto-ukrywanie poziomow wg interwalu", group = g_view, tooltip = "Na W1/M1 chowa poziomy dzienne (PDH/PDL/PDC/DO/ADR), na M1 dodatkowo tygodniowe (WO/PWH/PWL). Poziomy miesieczne i roczne zostaja. OFF = pokazuj wszystko, co wlaczone.")
-accentCol      = input.color(#00E5FF, "Kolor akcentu (makro, kalendarz, pasek)", group = g_view, tooltip = "Jeden kolor akcentu dla calego wskaznika: godziny makro, wydarzenia kalendarza, wyroznienia w pasku statusu.")
+accentCol      = input.color(#00E5FF, "Kolor akcentu (makro, pasek)", group = g_view, tooltip = "Jeden kolor akcentu dla calego wskaznika: godziny makro i wyroznienia w pasku statusu.")
 
 // --- Sesje: globalne ---
 sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: cienkie odcinki w kolorze sesji w jednym rzedzie pod swiecami (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
@@ -690,6 +665,7 @@ tzGPW     = input.string("Europe/Warsaw", "GPW: strefa gieldy", options = ["Euro
 daysGPW   = input.string("23456", "GPW: dni sesji", group = g_sess, tooltip = "Dni tygodnia w strefie gieldy: 1 = niedziela, 2 = poniedzialek ... 7 = sobota.")
 colGPW    = input.color(#AA00FF, "GPW: kolor", group = g_sess)
 hlGPW     = input.bool(true, "GPW: High/Low", group = g_sess)
+stockHome = input.bool(true, "Sesje na akcjach: tylko gielda macierzysta", group = g_sess, tooltip = "Na akcjach i funduszach (ETF) pokazywana jest tylko sesja gieldy, na ktorej instrument jest notowany: strefa America/New_York = USA, Europe/Warsaw = GPW, inne strefy europejskie = EU, Asia/Tokyo = AZJA. GPW wlacza sie wtedy sama, takze gdy 'GPW: pokaz' jest OFF. Dla FX, CFD, crypto i kontraktow nic sie nie zmienia. Dla akcji z innych stref obowiazuja zwykle przelaczniki sesji.")
 
 // --- Session High/Low ---
 masterHL     = input.bool(true, "Session High/Low: master ON", group = g_hl)
@@ -697,15 +673,16 @@ liveHL       = input.bool(true, "High/Low trwajacej sesji (live)", group = g_hl,
 afterBreakIn = input.string("Usun", "Po przebiciu", options = ["Usun", "Wygas"], group = g_hl, tooltip = "Co dzieje sie z poziomem High/Low zamknietej sesji, gdy cena go przebije. 'Usun': linia i etykieta znikaja, na swiecy przebicia zostaje maly znacznik. 'Wygas': zostaje ucieta, mocno przygaszona linia od swiecy ekstremum do swiecy przebicia, bez etykiety.")
 keepDays     = input.int(1, "Trzymaj nieprzebite poziomy z X poprzednich sesji", minval = 1, maxval = 5, group = g_hl, tooltip = "Liczone osobno dla kazdego typu sesji. 1 = tylko ostatnia zamknieta sesja (plus sesja trwajaca). 2 = dodatkowo nieprzebite poziomy sesji o jeden dzien starszej, opisane przedrostkiem 'p' (np. 'pEU H').")
 fadedKeepN   = input.int(6, "Wygas: ile ucietych linii trzymac", minval = 0, maxval = 50, group = g_hl)
-sweepMark    = input.bool(true, "Znaczniki przebicia", group = g_hl, tooltip = "Krzyzyk = sweep (cena wyszla knotem za poziom i zamknela sie z powrotem). Trojkat = wybicie (swieca zamknela sie za poziomem). Klasyfikacja zapada na zamknieciu swiecy i juz sie nie zmienia.")
+sweepMark    = input.bool(true, "Znaczniki przebicia", group = g_hl, tooltip = "Krzyzyk = sweep (cena wyszla knotem za poziom i zamknela sie z powrotem). Trojkat = wybicie (swieca zamknela sie za poziomem). Klasyfikacja zapada na zamknieciu swiecy (wykresu albo stalego interwalu z opcji ponizej) i juz sie nie zmienia.")
+brkTfIn      = input.string("swiecy wykresu", "Klasyfikacja przebicia na zamknieciu", options = ["swiecy wykresu", "5m", "15m", "1h"], group = g_hl, tooltip = "Na czyim zamknieciu zapada klasyfikacja sweep / wybicie. 'swiecy wykresu' = jak dotad: ten sam poziom moze byc sweepem na M5 i wybiciem na H1. Staly interwal (5m, 15m, 1h) = klasyfikacja jest taka sama na kazdym interwale wykresu: na wykresie drobniejszym zapada na zamknieciu swiecy stalego interwalu, na grubszym jest liczona z barow 5-minutowych. Bez repaintu. Na jednej swiecy wykresu moze stanac jeden znacznik kazdego rodzaju.")
 avgLen       = input.int(20, "Sredni zasieg sesji z N sesji", minval = 2, maxval = 200, group = g_hl, tooltip = "Procent zasiegu sesji (tooltip paska statusu, pelny panel) porownuje sesje ze srednia z tylu ostatnich ZAMKNIETYCH sesji tego samego typu.")
 hlStyleIn    = input.string("solid", "Styl linii High/Low", options = ["solid", "dashed", "dotted"], group = g_hl)
 liveStyleIn  = input.string("dotted", "Styl linii sesji trwajacej", options = ["solid", "dashed", "dotted"], group = g_hl)
 hlWidth      = input.int(1, "Grubosc linii High/Low", minval = 1, maxval = 5, group = g_hl)
 
 // --- Poziomy: wyglad, filtr, etykiety (wspolne dla sesji i poziomow referencyjnych) ---
-lvlExtendIn   = input.string("krotki odcinek", "Zasieg linii poziomow", options = ["krotki odcinek", "od zmiany poziomu", "caly wykres"], group = g_lvl, tooltip = "'krotki odcinek' = linia zaczyna sie tuz ZA ostatnia swieca i konczy przy etykiecie (na swiecach nie lezy nic). 'od zmiany poziomu' = linia zaczyna sie tam, gdzie poziom powstal (np. PDH od poczatku dnia, High sesji od swiecy, ktora go zrobila). 'caly wykres' = linia przez cala szerokosc.")
-colOff        = input.int(3, "Kolumna etykiet: odsuniecie od ostatniej swiecy (bary)", minval = 2, maxval = 100, group = g_lvl, tooltip = "Etykiety stoja za ostatnia swieca, wiec wykres potrzebuje wolnego miejsca po prawej stronie (przesun wykres w lewo albo zwieksz prawy margines w ustawieniach TradingView).")
+lvlExtendIn   = input.string("od zmiany poziomu", "Zasieg linii poziomow", options = ["krotki odcinek", "od zmiany poziomu", "caly wykres"], group = g_lvl, tooltip = "'krotki odcinek' = linia zaczyna sie tuz ZA ostatnia swieca i konczy przy etykiecie (na swiecach nie lezy nic). 'od zmiany poziomu' = linia zaczyna sie tam, gdzie poziom powstal (np. PDH od poczatku dnia, High sesji od swiecy, ktora go zrobila). 'caly wykres' = linia przez cala szerokosc.")
+colOff        = input.int(3, "Kolumna etykiet: odsuniecie od ostatniej swiecy (bary)", minval = 2, maxval = 100, group = g_lvl, tooltip = "Etykiety stoja za ostatnia swieca, wiec wykres potrzebuje wolnego miejsca po prawej stronie po prawej stronie: ustaw prawy margines TradingView na co najmniej 25 barow (Ustawienia wykresu -> Plotno -> Marginesy -> Prawy). Przy domyslnych 10 barach etykiety sa obcinane przez os cen.")
 showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
 lvlPrice      = input.bool(false, "Cena w etykiecie", group = g_lvl, tooltip = "OFF = sam kod (PDH, EU H). Cene kazdego poziomu widac po najechaniu kursorem na etykiete.")
@@ -743,17 +720,10 @@ keyEuCSV    = input.string("0900,0930,1100", "Europa - czas Europe/Warsaw (HHMM,
 keyUsCSV    = input.string("0830,0930,1000,1600", "USA - czas America/New_York (HHMM, CSV)", group = g_keyh, tooltip = "Godziny w czasie Nowego Jorku, wiec tygodnie rozjazdu zmiany czasu rozliczaja sie same. 0830 = dane makro, 0930 = otwarcie, 1000 = dane makro, 1600 = zamkniecie.")
 keyAsCSV    = input.string("", "Azja - czas Asia/Tokyo (HHMM, CSV)", group = g_keyh)
 keyMacroCSV = input.string("0830,1000", "Godziny makro - czas America/New_York (HHMM, CSV)", group = g_keyh, tooltip = "Godziny publikacji danych USA. Te z listy USA dostaja kolor akcentu.")
-keyTextOn   = input.bool(false, "Godzina przy znaczniku (etykieta)", group = g_keyh, tooltip = "Dopisuje godzine w rzedzie napisow pod wstazka sesji (ostatni dzien wykresu), w jednym rzedzie z wydarzeniami kalendarza. Napisy lezace blisko siebie w czasie sa laczone w jeden, wiec nie nachodza na siebie. Domyslnie OFF: kazdy napis to dodatkowa etykieta na wykresie.")
+keyTextOn   = input.bool(false, "Godzina przy znaczniku (etykieta)", group = g_keyh, tooltip = "Dopisuje godzine w rzedzie napisow pod wstazka sesji (ostatni dzien wykresu). Napisy lezace blisko siebie w czasie sa laczone w jeden, wiec nie nachodza na siebie. Domyslnie OFF: kazdy napis to dodatkowa etykieta na wykresie.")
 keyVline    = input.bool(false, "Pionowa linia", group = g_keyh)
 keyVlineTr  = input.int(85, "Pionowa linia: przezroczystosc", minval = 80, maxval = 100, group = g_keyh)
 autoAnchor  = input.bool(false, "Pionowe linie open / close sesji", group = g_keyh, tooltip = "Pionowa linia w kolorze sesji na realnym open (kreskowana) i close (kropkowana) kazdej sesji. Bez napisow, zeby nic nie wchodzilo na swiece. Default OFF.")
-
-// --- Kalendarz makro ---
-calTxt     = input.text_area("", "Kalendarz (RRRR-MM-DD HHMM STREFA Nazwa; ...)", group = g_cal, tooltip = "Wydarzenia rozdzielone srednikiem albo nowa linia, np.: 2026-12-09 1400 America/New_York FOMC; 2026-12-11 0830 NY CPI. Strefa: pelna nazwa (America/New_York, Europe/Warsaw, Europe/London, Asia/Tokyo...) albo skrot NY, WAW, LON, TOK, UTC. Bledne wpisy sa pomijane, a ich liczba jest podana w tooltipie komorki kalendarza w pasku statusu.")
-calShow    = input.bool(true, "Znaczniki wydarzen na wykresie", group = g_cal, tooltip = "Opis wydarzenia w jednym rzedzie pod swiecami, takze w przyszlosci (za ostatnia swieca). Wydarzenia lezace blisko siebie w czasie dostaja jeden wspolny napis. Od presetu Standard. Najblizsze wydarzenie jest zawsze w pasku statusu.")
-calVline   = input.bool(true, "Pionowa linia wydarzenia", group = g_cal)
-calVlineTr = input.int(80, "Pionowa linia: przezroczystosc", minval = 80, maxval = 100, group = g_cal)
-calAhead   = input.int(1, "Rysuj wydarzenia na ile dni naprzod", minval = 0, maxval = 7, group = g_cal, tooltip = "0 = tylko dzis, 1 = dzis i jutro.")
 
 // --- Opening Range (preset Pelny) ---
 orShow    = input.bool(true, "Opening Range: pokaz", group = g_or, tooltip = "Preset Pelny (albo Wlasny).")
@@ -772,15 +742,22 @@ colPre     = input.color(color.new(#00C853, 50), "Kolor: pre-market", group = g_
 colPost    = input.color(color.new(#00C853, 62), "Kolor: post-market", group = g_ext)
 
 // --- Pasek statusu / panel ---
-panelModeIn   = input.string("Pasek statusu", "Tryb", options = ["Pasek statusu", "Pelny panel", "Brak"], group = g_panel, tooltip = "Pasek statusu: jeden wiersz (sesja, czas, najblizsze zdarzenie, ADR, DO, WO, najblizsze poziomy, kalendarz); szczegoly w tooltipach komorek. Pelny panel: tabela w ukladzie z v12.")
-barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Gorna krawedz wykresu jest wolna od innych elementow wskaznika, dlatego pasek domyslnie stoi tam. Pozycje dolne zaslaniaja fragment wstazki sesji i moga dotykac rzedu napisow czasu; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
+panelModeIn   = input.string("Pasek statusu", "Tryb", options = ["Pasek statusu", "Pelny panel", "Brak"], group = g_panel, tooltip = "Pasek statusu: dwa wiersze. Wiersz 1: trwajaca sesja i czas do jej konca, najblizsze otwarcie sesji, najblizsza kluczowa godzina. Wiersz 2: procent ADR, zasieg sesji, zmiana dnia i tygodnia, najblizszy poziom nad i pod cena. Szczegoly w tooltipach komorek. Pelny panel: tabela w ukladzie z v12.")
+barLayoutIn   = input.string("2 wiersze", "Uklad paska", options = ["2 wiersze", "1 wiersz"], group = g_panel, tooltip = "'1 wiersz': sesja, nastepne otwarcie, kluczowa godzina, ADR, dzien, tydzien (najwyzej 6 komorek); zasieg sesji i poziomy sa wtedy w tooltipach.")
+barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Gorna krawedz wykresu jest wolna od innych elementow wskaznika, dlatego pasek domyslnie stoi tam. Pozycje dolne moga zaslaniac fragment wstazki sesji i rzedu napisow godzin; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
 panelPos      = input.string("top_left", "Pelny panel: pozycja", options = ["top_left", "middle_left", "bottom_left", "top_center", "bottom_center", "top_right", "middle_right", "bottom_right"], group = g_panel, tooltip = "Pelny panel to duza tabela i zawsze zaslania fragment wykresu. Lewa strona zaslania tylko starsze swiece; prawa strona zaslania kolumne etykiet poziomow.")
 panelSizeIn   = input.string("small", "Rozmiar tekstu", options = ["tiny", "small", "normal"], group = g_panel)
 panelBgCol    = input.color(#0B0E14, "Tlo", group = g_panel)
 panelBgTrans  = input.int(5, "Tlo: przezroczystosc", minval = 0, maxval = 100, group = g_panel)
-adrPctShow    = input.bool(true, "Procent zuzytego ADR", group = g_panel)
-showSentiment = input.bool(true, "Zmiana wzgledem Day open i Weekly open", group = g_panel, tooltip = "Procent zmiany ceny wzgledem otwarcia dnia (DO) i tygodnia (WO): nad otwarciem = popyt, pod = podaz.")
-barLevels     = input.bool(true, "Najblizszy poziom nad i pod cena", group = g_panel, tooltip = "Kod poziomu i odleglosc od ceny w jednostkach ADR. Liczone ze wszystkich wlaczonych poziomow, takze tych ukrytych przez filtr bliskosci.")
+barSess       = input.bool(true, "Komorka: sesja i czas do jej konca", group = g_panel, tooltip = "Trwajaca sesja (w nakladaniu: obie) i czas do najblizszego konca. Bez sesji: 'poza sesja'; gdy ostatnia swieca jest starsza niz 2 interwaly: 'rynek zamkniety'.")
+barNext       = input.bool(true, "Komorka: nastepne otwarcie sesji", group = g_panel, tooltip = "Najblizsze OTWARCIE sesji (nigdy zamkniecie). Powyzej 24 godzin: dzien tygodnia i godzina w strefie wyswietlania.")
+barKey        = input.bool(true, "Komorka: najblizsza kluczowa godzina", group = g_panel, tooltip = "Najblizsza godzina z list w grupie 'Kluczowe godziny', liczona w strefach tych list i pokazana w strefie wyswietlania. Godzina makro ma kolor akcentu; mniej niz 15 minut przed godzina makro komorka dostaje tlo w kolorze akcentu. '-' = dzis nie ma juz kluczowych godzin.")
+adrPctShow    = input.bool(true, "Procent zuzytego ADR", group = g_panel, tooltip = "Kolor: ponizej 50% szary, 50-90% bialy, 90-120% bursztynowy, powyzej 120% czerwony.")
+barRange      = input.bool(true, "Komorka: zasieg sesji", group = g_panel, tooltip = "Zasieg trwajacej (a gdy zadna nie trwa: ostatnio zakonczonej) sesji jako procent sredniej z N sesji. Ponizej 50% przygaszona czerwien, 50-100% bialy, powyzej 100% zielony.")
+showSentiment = input.bool(true, "Zmiana dnia i tygodnia (D, W)", group = g_panel, tooltip = "Procent zmiany ceny wzgledem otwarcia dnia (D) i tygodnia (W): nad otwarciem zielony, pod czerwony.")
+barLevels     = input.bool(true, "Najblizszy poziom nad i pod cena", group = g_panel, tooltip = "Dwie komorki: kod poziomu i odleglosc od ceny w jednostkach ADR; kolor akcentu, gdy poziom jest nie dalej niz 0,10 ADR. Liczone ze wszystkich wlaczonych poziomow, takze tych ukrytych przez filtr bliskosci.")
+barRow3       = input.bool(false, "Wiersz 3: bilans sesji", group = g_panel, tooltip = "Trzeci wiersz paska: zmiana ceny od otwarcia do zamkniecia kazdej z dzisiejszych sesji (albo do teraz, gdy sesja trwa). Bilans jest tez zawsze w tooltipie komorki sesji.")
+barClock      = input.bool(false, "Zegar w pasku", group = g_panel, tooltip = "Godzina w strefie wyswietlania. Domyslnie OFF: zegar ma juz TradingView.")
 panelCompact  = input.bool(false, "Pelny panel: wersja kompaktowa", group = g_panel, tooltip = "Ukrywa trzy wiersze z zasiegiem sesji.")
 
 // --- Alerty ---
@@ -877,6 +854,145 @@ sbEu = f_sessBar(bT, bH, bL, bC, euS, euE, tzEU,   daysEU,   -1, "UTC")
 sbUs = f_sessBar(bT, bH, bL, bC, usS, usE, tzUSA,  daysUSA,  -1, "UTC")
 sbGp = f_sessBar(bT, bH, bL, bC, gpS, gpE, tzGPW,  daysGPW,  -1, "UTC")
 
+// --- Bilans sesji (pasek statusu): cena otwarcia i zamkniecia wystapienia sesji ---
+// Osobne zapytanie o open barow skladowych; silnik czasu powyzej zostaje bez zmian.
+ltO = request.security_lower_tf(syminfo.tickerid, ltfStr, open)
+bO  = ltfOk and array.size(ltO) == array.size(ltT) ? ltO : array.from(open)
+f_sessBal(SessBar _sb, array<int> _t, array<float> _o) =>
+    var int   vSid = na
+    var float vO   = na
+    var float vC   = na
+    var int   vPe  = na
+    if _sb.any
+        if na(vSid) or _sb.sid != vSid
+            vSid := _sb.sid
+            ix0 = array.indexof(_t, _sb.ft)
+            vO := ix0 >= 0 and ix0 < array.size(_o) ? array.get(_o, ix0) : open
+        vC  := _sb.lc
+        vPe := _sb.pe
+    [vO, vC, vPe]
+[azBO, azBC, azBPe] = f_sessBal(sbAz, bT, bO)
+[euBO, euBC, euBPe] = f_sessBal(sbEu, bT, bO)
+[usBO, usBC, usBPe] = f_sessBal(sbUs, bT, bO)
+[gpBO, gpBC, gpBPe] = f_sessBal(sbGp, bT, bO)
+
+// --- Klasyfikacja przebic na stalym interwale (opcja) ---
+// Jednostka klasyfikacji = swieca stalego interwalu. Na wykresie drobniejszym skladamy
+// ja z barow wykresu, na grubszym - z barow skladowych 5m. Gdy interwal wykresu jest
+// rowny wybranemu, dziala zwykla sciezka "swiecy wykresu".
+brkSec = brkTfIn == "5m" ? 300 : brkTfIn == "15m" ? 900 : brkTfIn == "1h" ? 3600 : 0
+brkTf  = brkTfIn == "5m" ? "5" : brkTfIn == "15m" ? "15" : "60"
+brkFix = intraday and brkSec > 0 and brkSec != tfSec
+brkMs  = brkSec * 1000
+kH = array.new<float>()      // swiece stalego interwalu domkniete na tym barze wykresu
+kL = array.new<float>()
+kC = array.new<float>()
+var float kbH  = na          // swieca stalego interwalu w budowie
+var float kbL  = na
+var float kbC  = na
+var int   kbId = na
+bool brkCloses = false       // ten bar wykresu domyka swiece stalego interwalu
+kT  = time(brkTf)            // poczatek i koniec swiecy stalego interwalu, w ktorej lezy ten bar
+kTc = time_close(brkTf)
+if brkFix
+    if tfSec < brkSec
+        if not na(kbId) and kT != kbId
+            // poprzednia swieca nie zostala domknieta na swoim ostatnim barze (luka w danych)
+            array.push(kH, kbH)
+            array.push(kL, kbL)
+            array.push(kC, kbC)
+            kbId := na
+        if na(kbId)
+            kbId := kT
+            kbH  := high
+            kbL  := low
+        else
+            kbH := math.max(kbH, high)
+            kbL := math.min(kbL, low)
+        kbC := close
+        brkCloses := time_close == kTc
+        if brkCloses
+            array.push(kH, kbH)
+            array.push(kL, kbL)
+            array.push(kC, kbC)
+            kbId := na
+    else
+        nB = array.size(bT)
+        if nB > 0
+            for i = 0 to nB - 1
+                idI = int(math.floor(array.get(bT, i) / brkMs))
+                if not na(kbId) and idI != kbId
+                    array.push(kH, kbH)
+                    array.push(kL, kbL)
+                    array.push(kC, kbC)
+                    kbId := na
+                if na(kbId)
+                    kbId := idI
+                    kbH  := array.get(bH, i)
+                    kbL  := array.get(bL, i)
+                else
+                    kbH := math.max(kbH, array.get(bH, i))
+                    kbL := math.min(kbL, array.get(bL, i))
+                kbC := array.get(bC, i)
+        // swieca, ktora konczy sie razem z barem wykresu, jest domknieta juz teraz
+        if not na(kbId) and time_close >= (kbId + 1) * brkMs
+            array.push(kH, kbH)
+            array.push(kL, kbL)
+            array.push(kC, kbC)
+            kbId := na
+        brkCloses := true
+
+// Jednostki klasyfikacji lezace PO koncu sesji w tym barze wykresu (sesja skonczyla sie
+// w polowie bara). Sprawdza je nastepny bar - dopiero wtedy istnieje rekord sesji.
+f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc) =>
+    array.clear(_oh)
+    array.clear(_ol)
+    array.clear(_oc)
+    if brkFix and _sb.any and not na(_sb.postH)
+        if tfSec < brkSec
+            if brkCloses
+                array.push(_oh, _sb.postH)
+                array.push(_ol, _sb.postL)
+                array.push(_oc, _sb.postC)
+        else
+            int   id0 = na
+            float uh  = na
+            float ul  = na
+            float uc  = na
+            nP = array.size(bT)
+            if nP > 0
+                for i = 0 to nP - 1
+                    tI = array.get(bT, i)
+                    if tI > _sb.lt
+                        idP = int(math.floor(tI / brkMs))
+                        if not na(id0) and idP != id0
+                            array.push(_oh, uh)
+                            array.push(_ol, ul)
+                            array.push(_oc, uc)
+                            uh := na
+                            ul := na
+                        id0 := idP
+                        uh  := na(uh) ? array.get(bH, i) : math.max(uh, array.get(bH, i))
+                        ul  := na(ul) ? array.get(bL, i) : math.min(ul, array.get(bL, i))
+                        uc  := array.get(bC, i)
+            if not na(id0)
+                array.push(_oh, uh)
+                array.push(_ol, ul)
+                array.push(_oc, uc)
+    0
+var array<float> pAzH = array.new<float>()
+var array<float> pAzL = array.new<float>()
+var array<float> pAzC = array.new<float>()
+var array<float> pEuH = array.new<float>()
+var array<float> pEuL = array.new<float>()
+var array<float> pEuC = array.new<float>()
+var array<float> pUsH = array.new<float>()
+var array<float> pUsL = array.new<float>()
+var array<float> pUsC = array.new<float>()
+var array<float> pGpH = array.new<float>()
+var array<float> pGpL = array.new<float>()
+var array<float> pGpC = array.new<float>()
+
 // =============================================================================
 // POZIOMY REFERENCYJNE - request.security (global scope)
 // =============================================================================
@@ -920,20 +1036,16 @@ aPml = f_anchor(pml)
 aMo  = f_anchor(mOpen)
 aYo  = f_anchor(yOpen)
 
-// Parsowanie list godzin i kalendarza raz na pierwszym barze (inputy sa stale)
+// Parsowanie list godzin raz na pierwszym barze (inputy sa stale)
 var array<int>    keyEuMins    = array.new<int>()
 var array<int>    keyUsMins    = array.new<int>()
 var array<int>    keyAsMins    = array.new<int>()
 var array<int>    keyMacroMins = array.new<int>()
-var array<int>    calTs        = array.new<int>()
-var array<string> calNm        = array.new<string>()
-var int           calBad       = 0
 if barstate.isfirst
     keyEuMins    := f_parseHHMM(keyEuCSV)
     keyUsMins    := f_parseHHMM(keyUsCSV)
     keyAsMins    := f_parseHHMM(keyAsCSV)
     keyMacroMins := f_parseHHMM(keyMacroCSV)
-    calBad       := f_parseCal(calTxt, calTs, calNm)
 
 // =============================================================================
 // SESJE - stan, obrysy, przebicia, alerty
@@ -945,10 +1057,17 @@ var SessState stGp = f_newState()
 var array<line> g_faded = array.new<line>()   // uciete linie trybu "Wygas"
 var array<int>  g_evts  = array.new<int>()    // czasy ostatnich open / close sesji
 
-onAz = intraday and showAzja
-onEu = intraday and showEU
-onUs = intraday and showUSA
-onGp = intraday and showGPW
+// Akcje i fundusze: tylko sesja gieldy macierzystej (opcja). Numer sesji: 0 Azja,
+// 1 EU, 2 USA, 3 GPW; -1 = obowiazuja zwykle przelaczniki sesji.
+homeIdx = not (stockHome and isEquity) ? -1 : syminfo.timezone == "America/New_York" ? 2 : syminfo.timezone == "Europe/Warsaw" ? 3 : str.startswith(syminfo.timezone, "Europe/") ? 1 : syminfo.timezone == "Asia/Tokyo" ? 0 : -1
+shAz = homeIdx < 0 ? showAzja : homeIdx == 0
+shEu = homeIdx < 0 ? showEU   : homeIdx == 1
+shUs = homeIdx < 0 ? showUSA  : homeIdx == 2
+shGp = homeIdx < 0 ? showGPW  : homeIdx == 3
+onAz = intraday and shAz
+onEu = intraday and shEu
+onUs = intraday and shUs
+onGp = intraday and shGp
 
 // Styl sesji: wstazka / obrys / box. W presecie Pelny do wstazki dochodza obrysy.
 ribbonOn  = intraday and sessStyleIn == "Wstazka"
@@ -956,10 +1075,16 @@ outlineOn = sessStyleIn == "Obrys" or sessStyleIn == "Box" or (sessStyleIn == "W
 boxFill   = sessStyleIn == "Box"
 fadeOn    = afterBreakIn == "Wygas"
 
-[azMS, azMU, azMD] = f_sessTrack(stAz, onAz, sbAz, lblAzja, colAzja, keepDays, avgLen, outlineOn, boxFill ? color.new(colAzja, boxTransp) : na, sessKeepN, masterHL and hlAzja, fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor)
-[euMS, euMU, euMD] = f_sessTrack(stEu, onEu, sbEu, lblEU,   colEU,   keepDays, avgLen, outlineOn, boxFill ? color.new(colEU, boxTransp) : na,   sessKeepN, masterHL and hlEU,   fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor)
-[usMS, usMU, usMD] = f_sessTrack(stUs, onUs, sbUs, lblUSA,  colUSA,  keepDays, avgLen, outlineOn, boxFill ? color.new(colUSA, boxTransp) : na,  sessKeepN, masterHL and hlUSA,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor)
-[gpMS, gpMU, gpMD] = f_sessTrack(stGp, onGp, sbGp, lblGPW,  colGPW,  keepDays, avgLen, outlineOn, boxFill ? color.new(colGPW, boxTransp) : na,  sessKeepN, masterHL and hlGPW,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor)
+[azMS, azMU, azMD] = f_sessTrack(stAz, onAz, sbAz, lblAzja, colAzja, keepDays, avgLen, outlineOn, boxFill ? color.new(colAzja, boxTransp) : na, sessKeepN, masterHL and hlAzja, fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pAzH, pAzL, pAzC)
+[euMS, euMU, euMD] = f_sessTrack(stEu, onEu, sbEu, lblEU,   colEU,   keepDays, avgLen, outlineOn, boxFill ? color.new(colEU, boxTransp) : na,   sessKeepN, masterHL and hlEU,   fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pEuH, pEuL, pEuC)
+[usMS, usMU, usMD] = f_sessTrack(stUs, onUs, sbUs, lblUSA,  colUSA,  keepDays, avgLen, outlineOn, boxFill ? color.new(colUSA, boxTransp) : na,  sessKeepN, masterHL and hlUSA,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pUsH, pUsL, pUsC)
+[gpMS, gpMU, gpMD] = f_sessTrack(stGp, onGp, sbGp, lblGPW,  colGPW,  keepDays, avgLen, outlineOn, boxFill ? color.new(colGPW, boxTransp) : na,  sessKeepN, masterHL and hlGPW,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pGpH, pGpL, pGpC)
+
+// czesc tego bara lezaca po koncu sesji - do sprawdzenia przez nastepny bar
+f_postUnits(sbAz, pAzH, pAzL, pAzC)
+f_postUnits(sbEu, pEuH, pEuL, pEuC)
+f_postUnits(sbUs, pUsH, pUsL, pUsC)
+f_postUnits(sbGp, pGpH, pGpL, pGpC)
 
 // Alerty open / close dla kazdej wlaczonej sesji (nazwy stale: AZJA, EU, USA, GPW)
 f_sessEvents(onAz, alertSessions, sbAz, "AZJA", tz, tzTag, g_evts)
@@ -1160,8 +1285,7 @@ f_rangeCol(SessState _st) =>
 
 var array<line>  g_lvlLines  = array.new<line>()
 var array<label> g_lvlLabels = array.new<label>()
-var array<label> g_mkLabels  = array.new<label>()   // etykiety godzin i kalendarza
-var array<line>  g_calLines  = array.new<line>()
+var array<label> g_mkLabels  = array.new<label>()   // napisy godzin
 var array<line>  g_ribLines  = array.new<line>()    // odcinki wstazki sesji
 var array<label> g_ribMk     = array.new<label>()   // trojkaty kluczowych godzin
 
@@ -1171,9 +1295,6 @@ float  nearUpP    = na
 string nearDnCode = na
 float  nearDnP    = na
 string lvlTip     = ""
-int    calNextTs  = na
-string calNextNm  = na
-string calTip     = ""
 float  mergeThr   = na
 bool   visOk      = false
 
@@ -1181,7 +1302,6 @@ if barstate.islast
     f_capLines(g_lvlLines, 0)
     f_capLabels(g_lvlLabels, 0)
     f_capLabels(g_mkLabels, 0)
-    f_capLines(g_calLines, 0)
     f_capLines(g_ribLines, 0)
     f_capLabels(g_ribMk, 0)
 
@@ -1252,7 +1372,7 @@ if barstate.islast
     // Pod nim, o 4% zakresu osi, rzad napisow czasu (gdy sa jakies napisy).
     float yRib = cLo - cSpan * 0.03
     ribRowOn = array.size(g_ribX1) > 0 or ribRunCode != 0 or array.size(g_keyHitBar) > 0
-    txtRowOn = (keyTextOn and array.size(g_keyHitTs) > 0) or (calShow and t1 and array.size(calTs) > 0)
+    txtRowOn = keyTextOn and array.size(g_keyHitTs) > 0
     // Przy domyslnej autoskali TradingView wlicza do skali cen takze linie i etykiety
     // wskaznika. Os cen obejmuje wiec widoczne swiece, poziomy pozostale po filtrze
     // bliskosci i rzedy pod swiecami - i z tego zakresu liczony jest prog.
@@ -1384,7 +1504,7 @@ if barstate.islast
                 array.push(g_lvlLabels, label.new(xCol, array.get(gTop, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
 
     // --- 7) pod swiecami: rzad wstazki sesji z kluczowymi godzinami, a pod nim
-    //        JEDEN rzad napisow czasu (godziny - opcja - i kalendarz) ---
+    //        JEDEN rzad napisow godzin (opcja) ---
     // Gorna krawedz wykresu zostaje dla paska statusu. Napisy lezace blisko siebie
     // w czasie sa laczone w jeden, wiec nigdy na siebie nie nachodza.
     rSpan  = rHi - rLo
@@ -1435,47 +1555,13 @@ if barstate.islast
     barMs = avgBarMs
     mkX = array.new<int>()       // czas (os X) napisu
     mkT = array.new<string>()    // tekst
-    mkA = array.new<bool>()      // kolor akcentu (makro / kalendarz)
-    // kalendarz: wydarzenia od ostatniego dnia wykresu do "dzis + calAhead dni",
-    // takze w przyszlosci (xloc.bar_time), oraz najblizsze wydarzenie do paska
-    dayStartNow = timestamp(tz, year(timenow, tz), month(timenow, tz), dayofmonth(timenow, tz), 0, 0, 0)
-    calFrom = math.min(dayStartLast, dayStartNow)
-    calTo   = dayStartNow + (calAhead + 1) * 86400000
-    nCal    = array.size(calTs)
-    if nCal > 0
-        futP = array.new<float>()
-        futI = array.new<int>()
-        for i = 0 to nCal - 1
-            eT = array.get(calTs, i)
-            eN = array.get(calNm, i)
-            if eT > timenow
-                array.push(futP, -1.0 * eT)
-                array.push(futI, i)
-                if na(calNextTs) or eT < calNextTs
-                    calNextTs := eT
-                    calNextNm := eN
-            if calShow and t1 and eT >= calFrom and eT < calTo
-                if calVline
-                    array.push(g_calLines, line.new(eT, close, eT, close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = color.new(accentCol, calVlineTr), style = line.style_dotted, width = 1))
-                array.push(mkX, eT)
-                array.push(mkT, eN + " " + str.format_time(eT, "HH:mm", tz))
-                array.push(mkA, true)
-        // tooltip: najblizsze wydarzenia rosnaco po czasie (max 8)
-        nFut = array.size(futP)
-        if nFut > 0
-            futOrd = f_sortDesc(futP)
-            for i = 0 to math.min(nFut, 8) - 1
-                fi = array.get(futI, array.get(futOrd, i))
-                calTip := calTip + str.format_time(array.get(calTs, fi), "dd.MM HH:mm", tz) + "  " + array.get(calNm, fi) + "\n"
-    // godziny kluczowe ostatniego dnia (opcja); pomijamy te, ktore maja juz napis kalendarza
+    mkA = array.new<bool>()      // kolor akcentu (godzina makro)
     nKey = array.size(g_keyHitTs)
     if keyTextOn and nKey > 0
         for i = 0 to nKey - 1
-            hT = array.get(g_keyHitTs, i)
-            if not array.includes(mkX, hT)
-                array.push(mkX, array.get(g_keyHitBar, i))
-                array.push(mkT, str.format_time(hT, "HH:mm", tz))
-                array.push(mkA, array.get(g_keyHitMac, i))
+            array.push(mkX, array.get(g_keyHitBar, i))
+            array.push(mkT, str.format_time(array.get(g_keyHitTs, i), "HH:mm", tz))
+            array.push(mkA, array.get(g_keyHitMac, i))
     // rysowanie: po kolei w czasie; napis, ktory wszedlby na poprzedni, dolacza do niego
     nMk = array.size(mkX)
     if nMk > 0
@@ -1503,52 +1589,127 @@ if barstate.islast
                 array.push(mgA, array.get(mkA, oi))
         for k = 0 to array.size(mgX) - 1
             array.push(g_mkLabels, label.new(array.get(mgX, k), yMk, array.get(mgT, k), xloc = xloc.bar_time, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(mgA, k) ? accentCol : refCol, size = size.small))
-    calTip := calTip + "Wpisow w kalendarzu: " + str.tostring(nCal) + ", pominietych (bledny format): " + str.tostring(calBad)
 
 // =============================================================================
 // PASEK STATUSU / PELNY PANEL - aktualizacja na ostatnim barze
 // =============================================================================
-sNames = array.from(lblAzja, lblEU, lblUSA, lblGPW)
-sShow  = array.from(showAzja, showEU, showUSA, showGPW)
-sStart = array.from(azS, euS, usS, gpS)
-sEnd   = array.from(azE, euE, usE, gpE)
-sTz    = array.from(tzAzja, tzEU, tzUSA, tzGPW)
-sDays  = array.from(daysAzja, daysEU, daysUSA, daysGPW)
+sNames  = array.from(lblAzja, lblEU, lblUSA, lblGPW)
+sShow   = array.from(shAz, shEu, shUs, shGp)
+sStart  = array.from(azS, euS, usS, gpS)
+sEnd    = array.from(azE, euE, usE, gpE)
+sTz     = array.from(tzAzja, tzEU, tzUSA, tzGPW)
+sDays   = array.from(daysAzja, daysEU, daysUSA, daysGPW)
+sStates = array.new<SessState>()
+array.push(sStates, stAz)
+array.push(sStates, stEu)
+array.push(sStates, stUs)
+array.push(sStates, stGp)
+
+// Koniec sesji nr _i liczony od chwili _now. Azja w trybie "Do otwarcia EU" konczy sie
+// z otwarciem sesji EU; koniec sesji nocnej nalezy do dnia, w ktorym sesja sie zaczela.
+f_sessEndTs(int _now, int _i) =>
+    sI = array.get(sStart, _i)
+    eI = array.get(sEnd, _i)
+    int res = _i == 0 and azCap >= 0 ? f_nextTs(_now, euS, tzEU, daysAzja, 0) : f_nextTs(_now, eI, array.get(sTz, _i), array.get(sDays, _i), sI >= eI ? eI + 120 : 0)
+    res
+
+// Czy sesja nr _i trwa w chwili _now (wg zegara, nie wg ostatniej swiecy)
+f_sessOn(int _now, int _i) =>
+    bool res = false
+    if array.get(sShow, _i)
+        res := f_sessEl(_now, array.get(sStart, _i), array.get(sEnd, _i), array.get(sTz, _i), array.get(sDays, _i), _i == 0 ? azCap : -1, _i == 0 ? tzEU : "UTC") >= 0
+    res
+
+// Komorka "Sesja": [maska trwajacych sesji (1 Azja, 2 EU, 4 USA, 8 GPW), najblizszy koniec]
+f_sessCell(int _now) =>
+    int mask  = 0
+    int endTs = na
+    for i = 0 to 3
+        if f_sessOn(_now, i)
+            mask += i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 4 : 8
+            eTs = f_sessEndTs(_now, i)
+            if not na(eTs) and (na(endTs) or eTs < endTs)
+                endTs := eTs
+    [mask, endTs]
+
+// Komorka "Nastepne": najblizsze OTWARCIE sesji: [numer sesji albo -1, czas otwarcia]
+f_nextOpen(int _now) =>
+    int idx = -1
+    int ts  = na
+    for i = 0 to 3
+        if array.get(sShow, i)
+            oTs = f_nextTs(_now, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
+            if not na(oTs) and (na(ts) or oTs < ts)
+                ts  := oTs
+                idx := i
+    [idx, ts]
+
+// Komorka "Godzina": kluczowe godziny z list, ktore dzis (w strefie _tz) jeszcze nie
+// minely. Listy sa liczone w swoich strefach, tak samo jak znaczniki na wykresie.
+// Wynik: czasy rosnaco i znacznik "makro"; funkcja zwraca liczbe godzin.
+f_keyAhead(int _now, string _tz, array<int> _outTs, array<bool> _outMac) =>
+    d0 = dayofmonth(_now, _tz)
+    m0 = month(_now, _tz)
+    for li = 0 to 2
+        array<int> mins = keyAsMins
+        if li == 0
+            mins := keyEuMins
+        else if li == 1
+            mins := keyUsMins
+        zone = li == 0 ? "Europe/Warsaw" : li == 1 ? nyTz : "Asia/Tokyo"
+        days = li == 0 ? daysEU : li == 1 ? daysUSA : daysAzja
+        nM = array.size(mins)
+        if nM > 0
+            for j = 0 to nM - 1
+                mj = array.get(mins, j)
+                ts = f_nextTs(_now, mj, zone, days, 0)
+                if not na(ts) and dayofmonth(ts, _tz) == d0 and month(ts, _tz) == m0
+                    mac = li == 1 and array.includes(keyMacroMins, mj)
+                    pos = array.indexof(_outTs, ts)
+                    if pos >= 0
+                        if mac
+                            array.set(_outMac, pos, true)
+                    else
+                        int ins = 0
+                        nO = array.size(_outTs)
+                        if nO > 0
+                            for q = 0 to nO - 1
+                                if array.get(_outTs, q) < ts
+                                    ins := q + 1
+                        array.insert(_outTs, ins, ts)
+                        array.insert(_outMac, ins, mac)
+    array.size(_outTs)
 
 var table sbar  = na
 var table panel = na
 if panelModeIn != "Brak" and barstate.islast
-    // --- najblizsze open / close sesji: ten sam filtr dni, co rysowanie sesji ---
+    int nowT = timenow
+    // --- najblizsze open / close kazdej sesji (tooltip i pelny panel) ---
     string nextName  = "-"
     float  nextDelta = na
     string nextTip   = ""
     for i = 0 to 3
         if array.get(sShow, i)
-            sI = array.get(sStart, i)
-            eI = array.get(sEnd, i)
-            zI = array.get(sTz, i)
-            dI = array.get(sDays, i)
-            oTs = f_nextSessTs(sI, zI, dI, 0)
-            // Azja w trybie "Do otwarcia EU" konczy sie z otwarciem sesji EU;
-            // koniec sesji nocnej nalezy do dnia, w ktorym sesja sie zaczela
-            cTs = i == 0 and azCap >= 0 ? f_nextSessTs(euS, tzEU, daysAzja, 0) : f_nextSessTs(eI, zI, dI, sI >= eI ? eI + 120 : 0)
-            dO = (oTs - timenow) / 60000.0
-            dC = (cTs - timenow) / 60000.0
+            oTs = f_nextTs(nowT, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
+            cTs = f_sessEndTs(nowT, i)
+            dO = (oTs - nowT) / 60000.0
+            dC = (cTs - nowT) / 60000.0
             if not na(oTs) and (na(nextDelta) or dO < nextDelta)
-                nextDelta  := dO
-                nextName   := array.get(sNames, i) + " open"
+                nextDelta := dO
+                nextName  := array.get(sNames, i) + " open"
             if not na(cTs) and (na(nextDelta) or dC < nextDelta)
-                nextDelta  := dC
-                nextName   := array.get(sNames, i) + " close"
+                nextDelta := dC
+                nextName  := array.get(sNames, i) + " close"
             nextTip := nextTip + array.get(sNames, i) + ": open " + (na(oTs) ? "-" : str.format_time(oTs, "dd.MM HH:mm", tz)) + ", close " + (na(cTs) ? "-" : str.format_time(cTs, "dd.MM HH:mm", tz)) + "\n"
     string nextTxt = na(nextDelta) ? "-" : nextName + " za " + f_dur(nextDelta)
     nextTip := nextTip + "Godziny w strefie: " + tz
 
-    // --- ktora sesja trwa TERAZ (wg zegara, nie wg ostatniej swiecy) ---
-    actAz = showAzja and f_sessEl(timenow, azS, azE, tzAzja, daysAzja, azCap, tzEU) >= 0
-    actEu = showEU   and f_sessEl(timenow, euS, euE, tzEU,   daysEU,   -1, "UTC") >= 0
-    actUs = showUSA  and f_sessEl(timenow, usS, usE, tzUSA,  daysUSA,  -1, "UTC") >= 0
-    actGp = showGPW  and f_sessEl(timenow, gpS, gpE, tzGPW,  daysGPW,  -1, "UTC") >= 0
+    // --- ktora sesja trwa TERAZ (wg zegara) i kiedy sie konczy ---
+    [actMask, actEnd] = f_sessCell(nowT)
+    actAz = actMask % 2 == 1
+    actEu = int(actMask / 2) % 2 == 1
+    actUs = int(actMask / 4) % 2 == 1
+    actGp = int(actMask / 8) % 2 == 1
     string actTxt = ""
     if actAz
         actTxt := lblAzja
@@ -1558,26 +1719,54 @@ if panelModeIn != "Brak" and barstate.islast
         actTxt := actTxt == "" ? lblGPW : actTxt + "+" + lblGPW
     if actUs
         actTxt := actTxt == "" ? lblUSA : actTxt + "+" + lblUSA
+    color actCol = actEu and actUs ? overlapCol : actUs ? colUSA : actEu ? colEU : actGp ? colGPW : actAz ? colAzja : color.gray
+    // komorka "Sesja": sesja i czas do jej konca (w nakladaniu: do najblizszego konca).
+    // Bez sesji: "poza sesja", a gdy ostatnia swieca jest starsza niz 2 interwaly -
+    // "rynek zamkniety".
+    bool   mktClosed = actMask == 0 and nowT - time > 2 * tfSec * 1000
+    string sessTxt   = mktClosed ? "rynek zamkniety" : "poza sesja"
+    if actMask != 0
+        durTxt = na(actEnd) ? "" : " " + f_dur(math.ceil((actEnd - nowT) / 60000.0))
+        sessTxt := (str.length(actTxt) + str.length(durTxt) > 16 ? str.substring(actTxt, 0, 16 - str.length(durTxt)) : actTxt) + durTxt
     if actTxt == ""
         actTxt := "-"
-    color actCol = actEu and actUs ? overlapCol : actUs ? colUSA : actEu ? colEU : actGp ? colGPW : actAz ? colAzja : color.gray
 
-    // --- tooltip sesji: zasieg jako procent sredniej + status High/Low poprzedniej sesji ---
+    // --- bilans dzisiejszych sesji: zmiana ceny open -> close (albo do teraz) ---
+    // "Dzis" = dzien ostatniej swiecy wykresu; sesja nalezy do dnia, w ktorym sie konczy.
+    balO   = array.from(azBO, euBO, usBO, gpBO)
+    balC   = array.from(azBC, euBC, usBC, gpBC)
+    balPe  = array.from(azBPe, euBPe, usBPe, gpBPe)
+    balPct = array.new<float>(4, na)
+    string balTip = ""
+    if intraday
+        for i = 0 to 3
+            if array.get(sShow, i)
+                bo = array.get(balO, i)
+                bp = array.get(balPe, i)
+                if not na(bo) and bo != 0 and not na(bp) and bp > dayStartLast
+                    array.set(balPct, i, (array.get(balC, i) - bo) / bo * 100)
+                bv = array.get(balPct, i)
+                balTip := balTip + (balTip == "" ? "" : " | ") + array.get(sNames, i) + " " + (na(bv) ? "-" : f_pct(bv))
+
+    // --- tooltip sesji: zasieg jako procent sredniej, status High/Low poprzedniej
+    //     sesji i bilans sesji dnia ---
     string sessTip = ""
     if not intraday
         sessTip := "Tryb HTF: na tym interwale sesje nie sa liczone.\n"
-    if showAzja
+    if shAz
         sessTip := sessTip + f_sessTip(stAz, lblAzja) + "\n"
-    if showEU
+    if shEu
         sessTip := sessTip + f_sessTip(stEu, lblEU) + "\n"
-    if showUSA
+    if shUs
         sessTip := sessTip + f_sessTip(stUs, lblUSA) + "\n"
-    if showGPW
+    if shGp
         sessTip := sessTip + f_sessTip(stGp, lblGPW) + "\n"
     sessTip := sessTip + "Srednia zasiegu z ostatnich zamknietych sesji danego typu (max " + str.tostring(avgLen) + ")."
+    if balTip != ""
+        sessTip := sessTip + "\nBilans sesji dnia (open -> close): " + balTip
 
-    string nowStr = str.format_time(timenow, "HH:mm", tz)
-    // --- cena wzgledem Day open / Weekly open (nad otwarciem = popyt) ---
+    string nowStr = str.format_time(nowT, "HH:mm", tz)
+    // --- cena wzgledem otwarcia dnia / tygodnia ---
     float pctDO = na(dOpen) or dOpen == 0 ? na : (close - dOpen) / dOpen * 100
     float pctWO = na(wOpen) or wOpen == 0 ? na : (close - wOpen) / wOpen * 100
     color upCol = #26A69A
@@ -1586,47 +1775,146 @@ if panelModeIn != "Brak" and barstate.islast
     bool   adrOn  = adrPctShow and lvlDay
     string adrTxt = na(pctADR) ? "ADR -" : "ADR " + str.tostring(pctADR, "#") + "%"
     string adrTip = "ADR(" + str.tostring(adrLen) + ") = " + (na(adr) ? "-" : str.tostring(adr, format.mintick)) + "\nZasieg dzisiejszego dnia = " + (na(todayRange) ? "-" : str.tostring(todayRange, format.mintick)) + "\nDoba wg dziennego bara feedu" + (isEquity ? " (baza: " + dailyBaseIn + ")." : ".")
-    // --- najblizszy poziom nad / pod cena ---
-    bool   adrOk2 = not na(adr) and adr > 0
-    string upTxt  = na(nearUpP) ? "" : "↑ " + nearUpCode + " " + (adrOk2 ? f_num((nearUpP - close) / adr, "0.00") + " ADR" : str.tostring(nearUpP, format.mintick))
-    string dnTxt  = na(nearDnP) ? "" : "↓ " + nearDnCode + " " + (adrOk2 ? f_num((close - nearDnP) / adr, "0.00") + " ADR" : str.tostring(nearDnP, format.mintick))
-    string nearTxt = upTxt == "" and dnTxt == "" ? "" : upTxt == "" ? dnTxt : dnTxt == "" ? upTxt : upTxt + "  " + dnTxt
-    // --- najblizsze wydarzenie kalendarza ---
-    string calTxtNext = ""
-    if not na(calNextTs)
-        d0  = timestamp(tz, year(timenow, tz), month(timenow, tz), dayofmonth(timenow, tz), 0, 0, 0)
-        dE  = timestamp(tz, year(calNextTs, tz), month(calNextTs, tz), dayofmonth(calNextTs, tz), 0, 0, 0)
-        dDf = int(math.round((dE - d0) / 86400000.0))
-        whenTxt = dDf == 0 ? "dzis" : dDf == 1 ? "jutro" : dDf < 7 ? f_dowPl(dayofweek(calNextTs, tz)) : str.format_time(calNextTs, "dd.MM", tz)
-        calTxtNext := calNextNm + " " + whenTxt + " " + str.format_time(calNextTs, "HH:mm", tz)
+
+    // Wiersze paska: tekst, kolor tekstu, tlo, tooltip kazdej komorki
+    r1T = array.new<string>()
+    r1C = array.new<color>()
+    r1B = array.new<color>()
+    r1P = array.new<string>()
+    r2T = array.new<string>()
+    r2C = array.new<color>()
+    r2B = array.new<color>()
+    r2P = array.new<string>()
+    r3T = array.new<string>()
+    r3C = array.new<color>()
+    r3B = array.new<color>()
+    r3P = array.new<string>()
 
     if panelModeIn == "Pasek statusu"
-        // Jeden wiersz; szczegoly w tooltipach komorek. Pusty stan to "-".
-        if na(sbar)
-            sbar := table.new(f_pos(barPos), 8, 1, bgcolor = color.new(panelBgCol, panelBgTrans), frame_color = color.new(accentCol, 60), frame_width = 1, border_color = color.new(color.gray, 75), border_width = 1)
-        table.clear(sbar, 0, 0, 7, 0)
-        int cc = 0
-        table.cell(sbar, cc, 0, actTxt, text_color = actCol, text_size = panelTxtSize, tooltip = sessTip)
-        cc += 1
-        table.cell(sbar, cc, 0, nowStr, text_color = color.white, text_size = panelTxtSize, tooltip = "Czas w strefie " + tz)
-        cc += 1
-        table.cell(sbar, cc, 0, nextTxt, text_color = accentCol, text_size = panelTxtSize, tooltip = nextTip)
-        cc += 1
+        bool two = barLayoutIn == "2 wiersze"
+        // --- komorka "Nastepne": tylko OTWARCIE sesji ---
+        [nxI, nxTs] = f_nextOpen(nowT)
+        string nxTxt = "-"
+        if nxI >= 0
+            nxMin = (nxTs - nowT) / 60000.0
+            nxTxt := "→ " + array.get(sNames, nxI) + " " + (nxMin <= 1440 ? f_dur(math.ceil(nxMin)) : f_dowPl(dayofweek(nxTs, tz)) + " " + str.format_time(nxTs, "HH:mm", tz))
+        // --- komorka "Godzina": najblizsza kluczowa godzina dnia ---
+        kTs  = array.new<int>()
+        kMac = array.new<bool>()
+        nK   = f_keyAhead(nowT, tz, kTs, kMac)
+        string keyTxt = "-"
+        color  keyTc  = color.gray
+        color  keyBg  = na
+        string keyTip = "Dzis nie ma juz kluczowych godzin (strefa: " + tz + ")."
+        if nK > 0
+            k0   = array.get(kTs, 0)
+            kM0  = array.get(kMac, 0)
+            kMin = math.ceil((k0 - nowT) / 60000.0)
+            keyTxt := str.format_time(k0, "HH:mm", tz) + " za " + f_dur(kMin)
+            bool kSoon = kM0 and kMin < 15
+            keyTc := kSoon ? panelBgCol : kM0 ? accentCol : color.white
+            keyBg := kSoon ? accentCol : na
+            keyTip := ""
+            for j = 0 to nK - 1
+                keyTip := keyTip + str.format_time(array.get(kTs, j), "HH:mm", tz) + (array.get(kMac, j) ? "  makro" : "") + "\n"
+            keyTip := keyTip + "Pozostale kluczowe godziny dnia, strefa: " + tz
+        // --- komorka "Zasieg sesji": sesja trwajaca (najpozniej otwarta), a gdy zadna
+        //     nie trwa - ostatnio zakonczona; procent sredniej z N sesji ---
+        int  rgI    = -1
+        bool rgLive = false
+        int  rgKey  = na
+        if intraday
+            for i = 0 to 3
+                if array.get(sShow, i)
+                    stI = array.get(sStates, i)
+                    if not na(stI.lastRange)
+                        lvNow = stI.live and (na(stI.pe) or nowT < stI.pe)
+                        kI    = lvNow ? nz(stI.sid) : nz(stI.pe, nz(stI.sid))
+                        if rgI < 0 or (lvNow and not rgLive) or (lvNow == rgLive and kI > rgKey)
+                            rgI    := i
+                            rgLive := lvNow
+                            rgKey  := kI
+        float rgPct = na
+        if rgI >= 0
+            stR = array.get(sStates, rgI)
+            rgPct := not na(stR.avgRange) and stR.avgRange > 0 ? stR.lastRange / stR.avgRange * 100 : na
+        string rgTxt = rgI < 0 ? "zasieg -" : array.get(sNames, rgI) + " " + (na(rgPct) ? "-" : str.tostring(rgPct, "#") + "%")
+        color  rgTc  = na(rgPct) ? color.gray : rgPct < 50 ? color.new(dnCol, 35) : rgPct <= 100 ? color.white : upCol
+        // --- komorki "Poziom nad" / "Poziom pod": kod i odleglosc w ADR ---
+        bool   adrOk2 = not na(adr) and adr > 0
+        float  upDist = adrOk2 and not na(nearUpP) ? (nearUpP - close) / adr : na
+        float  dnDist = adrOk2 and not na(nearDnP) ? (close - nearDnP) / adr : na
+        string upTxt  = na(nearUpP) ? "↑ -" : "↑ " + nearUpCode + " " + (adrOk2 ? f_num(upDist, "0.00") : str.tostring(nearUpP, format.mintick))
+        string dnTxt  = na(nearDnP) ? "↓ -" : "↓ " + nearDnCode + " " + (adrOk2 ? f_num(dnDist, "0.00") : str.tostring(nearDnP, format.mintick))
+        color  upTc   = na(nearUpP) ? color.gray : not na(upDist) and upDist <= 0.10 ? accentCol : color.white
+        color  dnTc   = na(nearDnP) ? color.gray : not na(dnDist) and dnDist <= 0.10 ? accentCol : color.white
+        string lvlFull = "Najblizszy poziom nad i pod cena (odleglosc w ADR).\nWszystkie wlaczone poziomy:\n" + lvlTip
+        string clockTip = "Czas w strefie " + tz
+
+        // --- wiersz 1: sesja, nastepne otwarcie, kluczowa godzina ---
+        if barSess
+            f_addCell(r1T, r1C, r1B, r1P, sessTxt, actMask != 0 ? actCol : color.gray, actMask != 0 ? color.new(actCol, 85) : color(na), sessTip)
+        if barClock and not two
+            f_addCell(r1T, r1C, r1B, r1P, nowStr, color.white, color(na), clockTip)
+        if barNext
+            f_addCell(r1T, r1C, r1B, r1P, nxTxt, nxI >= 0 ? accentCol : color.gray, color(na), nextTip)
+        if barKey
+            f_addCell(r1T, r1C, r1B, r1P, keyTxt, keyTc, keyBg, keyTip)
+        // --- wiersz 2 (w ukladzie "1 wiersz": dalszy ciag jedynego wiersza) ---
         if adrOn
-            table.cell(sbar, cc, 0, adrTxt, text_color = color.white, text_size = panelTxtSize, tooltip = adrTip)
-            cc += 1
-        if showSentiment and not na(pctDO) and lvlDay
-            table.cell(sbar, cc, 0, "DO " + f_pct(pctDO), text_color = pctDO >= 0 ? upCol : dnCol, text_size = panelTxtSize, tooltip = "Zmiana wzgledem otwarcia dnia: " + str.tostring(dOpen, format.mintick))
-            cc += 1
-        if showSentiment and not na(pctWO)
-            table.cell(sbar, cc, 0, "WO " + f_pct(pctWO), text_color = pctWO >= 0 ? upCol : dnCol, text_size = panelTxtSize, tooltip = "Zmiana wzgledem otwarcia tygodnia: " + str.tostring(wOpen, format.mintick))
-            cc += 1
-        if barLevels and nearTxt != ""
-            table.cell(sbar, cc, 0, nearTxt, text_color = color.white, text_size = panelTxtSize, tooltip = "Najblizszy poziom nad i pod cena (odleglosc w ADR).\nWszystkie wlaczone poziomy:\n" + lvlTip)
-            cc += 1
-        if calTxtNext != ""
-            table.cell(sbar, cc, 0, calTxtNext, text_color = accentCol, text_size = panelTxtSize, tooltip = calTip)
-            cc += 1
+            f_addCell(r2T, r2C, r2B, r2P, adrTxt, f_adrCol(f_adrCode(pctADR)), color(na), two ? adrTip : adrTip + "\n\n" + upTxt + "   " + dnTxt + "\n" + lvlFull)
+        if two and barRange and intraday
+            f_addCell(r2T, r2C, r2B, r2P, rgTxt, rgTc, color(na), sessTip)
+        if showSentiment and lvlDay
+            f_addCell(r2T, r2C, r2B, r2P, na(pctDO) ? "D -" : "D " + f_pct(pctDO), na(pctDO) ? color.gray : pctDO >= 0 ? upCol : dnCol, color(na), "Zmiana wzgledem otwarcia dnia (DO): " + (na(dOpen) ? "-" : str.tostring(dOpen, format.mintick)))
+        if showSentiment
+            f_addCell(r2T, r2C, r2B, r2P, na(pctWO) ? "W -" : "W " + f_pct(pctWO), na(pctWO) ? color.gray : pctWO >= 0 ? upCol : dnCol, color(na), "Zmiana wzgledem otwarcia tygodnia (WO): " + (na(wOpen) ? "-" : str.tostring(wOpen, format.mintick)))
+        if two and barLevels
+            f_addCell(r2T, r2C, r2B, r2P, upTxt, upTc, color(na), lvlFull)
+            f_addCell(r2T, r2C, r2B, r2P, dnTxt, dnTc, color(na), lvlFull)
+        // --- wiersz 3 (opcja): bilans dzisiejszych sesji ---
+        if two and barRow3 and intraday
+            for i = 0 to 3
+                if array.get(sShow, i)
+                    bv3 = array.get(balPct, i)
+                    f_addCell(r3T, r3C, r3B, r3P, array.get(sNames, i) + " " + (na(bv3) ? "-" : f_pct(bv3)), na(bv3) ? color.gray : bv3 >= 0 ? upCol : dnCol, color(na), "Bilans sesji: zmiana ceny od otwarcia do zamkniecia sesji (albo do teraz, gdy sesja trwa).")
+
+        // --- rysowanie: tabela 6 kolumn (+1 na zegar); ramki 1 px, bez dodatkowych odstepow ---
+        if not na(sbar)
+            table.delete(sbar)
+        sbar := table.new(f_pos(barPos), 7, 3, bgcolor = color.new(panelBgCol, panelBgTrans), frame_color = color.new(accentCol, 60), frame_width = 1, border_color = color.new(color.gray, 75), border_width = 1)
+        if two
+            n1 = array.size(r1T)
+            if n1 > 0
+                w1 = int(6 / n1)
+                for i = 0 to n1 - 1
+                    table.cell(sbar, i * w1, 0, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
+                    if w1 > 1
+                        table.merge_cells(sbar, i * w1, 0, i * w1 + w1 - 1, 0)
+            if barClock
+                table.cell(sbar, 6, 0, nowStr, text_color = color.white, text_size = panelTxtSize, tooltip = clockTip)
+            n2 = array.size(r2T)
+            if n2 > 0
+                for i = 0 to n2 - 1
+                    table.cell(sbar, i, 1, f_fit(array.get(r2T, i)), text_color = array.get(r2C, i), bgcolor = array.get(r2B, i), text_size = panelTxtSize, tooltip = array.get(r2P, i))
+            n3 = array.size(r3T)
+            if n3 > 0
+                for i = 0 to n3 - 1
+                    c0 = n3 <= 3 ? i * int(6 / n3) : i < 2 ? i * 2 : i + 2
+                    c1 = n3 <= 3 ? c0 + int(6 / n3) - 1 : i < 2 ? c0 + 1 : c0
+                    table.cell(sbar, c0, 2, f_fit(array.get(r3T, i)), text_color = array.get(r3C, i), bgcolor = array.get(r3B, i), text_size = panelTxtSize, tooltip = array.get(r3P, i))
+                    if c1 > c0
+                        table.merge_cells(sbar, c0, 2, c1, 2)
+        else
+            // jeden wiersz: sesja, (zegar), nastepne, godzina, ADR, dzien, tydzien - najwyzej 6
+            array.concat(r1T, r2T)
+            array.concat(r1C, r2C)
+            array.concat(r1B, r2B)
+            array.concat(r1P, r2P)
+            nA = math.min(array.size(r1T), 6)
+            if nA > 0
+                for i = 0 to nA - 1
+                    table.cell(sbar, i, 0, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
 
     if panelModeIn == "Pelny panel"
         // Tabela w ukladzie z v12; tryb kompaktowy pomija trzy wiersze zasiegu sesji
@@ -1650,7 +1938,7 @@ if panelModeIn != "Brak" and barstate.islast
             string pwRangeTxt = na(pwh) or na(pwl) ? "-" : str.tostring(pwh - pwl, format.mintick)
             string pmRangeTxt = na(pmh) or na(pml) ? "-" : str.tostring(pmh - pml, format.mintick)
             // pierwszy wiersz pokazuje GPW, gdy Azja jest wylaczona, a GPW wlaczone
-            bool useGpw = not showAzja and showGPW
+            bool useGpw = not shAz and shGp
             table.cell(panel, 0, 5, intraday ? (useGpw ? lblGPW : lblAzja) + " range" : "Prev day range", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
             table.cell(panel, 1, 5, intraday ? (useGpw ? f_rangeTxt(stGp) : f_rangeTxt(stAz)) : pdRangeTxt, text_color = color.white, text_size = panelTxtSize, bgcolor = intraday ? (useGpw ? f_rangeCol(stGp) : f_rangeCol(stAz)) : na, text_halign = text.align_right)
             table.cell(panel, 0, 6, intraday ? lblEU + " range" : "Prev week range", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
