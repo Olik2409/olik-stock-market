@@ -57,6 +57,10 @@ zmian; klasyfikacja przebić w trybie domyślnym daje te same wyniki co w v13.0.
 - **Pasek statusu**: `Uklad paska` (`2 wiersze` / `1 wiersz`), przełączniki komórek
   (`Komorka: sesja...`, `nastepne otwarcie`, `kluczowa godzina`, `zasieg sesji`),
   `Wiersz 3: bilans sesji`, `Zegar w pasku`.
+- **Aplikacja mobilna**: `Pasek: odsuniecie od krawedzi wykresu (% wysokosci)`
+  (domyślnie 0). W aplikacji mobilnej TradingView nazwa instrumentu i legenda
+  zasłaniają pasek przy górnej krawędzi. Wartość około 8-12 zsuwa pasek pod nie.
+  Pine nie rozpoznaje telefonu, więc ustawienie działa tak samo na komputerze.
 
 ### Usunięte
 

@@ -744,6 +744,7 @@ colPost    = input.color(color.new(#00C853, 62), "Kolor: post-market", group = g
 // --- Pasek statusu / panel ---
 panelModeIn   = input.string("Pasek statusu", "Tryb", options = ["Pasek statusu", "Pelny panel", "Brak"], group = g_panel, tooltip = "Pasek statusu: dwa wiersze. Wiersz 1: trwajaca sesja i czas do jej konca, najblizsze otwarcie sesji, najblizsza kluczowa godzina. Wiersz 2: procent ADR, zasieg sesji, zmiana dnia i tygodnia, najblizszy poziom nad i pod cena. Szczegoly w tooltipach komorek. Pelny panel: tabela w ukladzie z v12.")
 barLayoutIn   = input.string("2 wiersze", "Uklad paska", options = ["2 wiersze", "1 wiersz"], group = g_panel, tooltip = "'1 wiersz': sesja, nastepne otwarcie, kluczowa godzina, ADR, dzien, tydzien (najwyzej 6 komorek); zasieg sesji i poziomy sa wtedy w tooltipach.")
+barTopPad     = input.float(0, "Pasek: odsuniecie od krawedzi wykresu (% wysokosci)", minval = 0, maxval = 40, step = 1, group = g_panel, tooltip = "Pusty, przezroczysty odstep miedzy krawedzia wykresu a paskiem. W aplikacji mobilnej TradingView nazwa instrumentu i legenda zaslaniaja gorna krawedz wykresu: ustaw tu okolo 8-12, zeby pasek zszedl pod nie. Skrypt nie potrafi rozpoznac telefonu, wiec ustawienie dziala tak samo na komputerze. 0 = pasek przy samej krawedzi. Dla pozycji dolnych odstep jest pod paskiem.")
 barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Gorna krawedz wykresu jest wolna od innych elementow wskaznika, dlatego pasek domyslnie stoi tam. Pozycje dolne moga zaslaniac fragment wstazki sesji i rzedu napisow godzin; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
 panelPos      = input.string("top_left", "Pelny panel: pozycja", options = ["top_left", "middle_left", "bottom_left", "top_center", "bottom_center", "top_right", "middle_right", "bottom_right"], group = g_panel, tooltip = "Pelny panel to duza tabela i zawsze zaslania fragment wykresu. Lewa strona zaslania tylko starsze swiece; prawa strona zaslania kolumne etykiet poziomow.")
 panelSizeIn   = input.string("small", "Rozmiar tekstu", options = ["tiny", "small", "normal"], group = g_panel)
@@ -1882,29 +1883,39 @@ if panelModeIn != "Brak" and barstate.islast
         // --- rysowanie: tabela 6 kolumn (+1 na zegar); ramki 1 px, bez dodatkowych odstepow ---
         if not na(sbar)
             table.delete(sbar)
-        sbar := table.new(f_pos(barPos), 7, 3, bgcolor = color.new(panelBgCol, panelBgTrans), frame_color = color.new(accentCol, 60), frame_width = 1, border_color = color.new(color.gray, 75), border_width = 1)
+        // Odstep od krawedzi (opcja, dla aplikacji mobilnej): pusty przezroczysty wiersz nad
+        // paskiem (pozycje gorne) albo pod nim (pozycje dolne). Z odstepem tabela nie ma
+        // wspolnego tla ani ramki, tlo dostaje kazda komorka osobno.
+        bool  padOn  = barTopPad > 0
+        bool  padBot = str.startswith(barPos, "bottom")
+        int   ro     = padOn and not padBot ? 1 : 0
+        color cellBg = color.new(panelBgCol, panelBgTrans)
+        sbar := table.new(f_pos(barPos), 7, 4, bgcolor = padOn ? color(na) : cellBg, frame_color = color.new(accentCol, 60), frame_width = padOn ? 0 : 1, border_color = color.new(color.gray, 75), border_width = 1)
+        if padOn
+            table.cell(sbar, 0, padBot ? 3 : 0, "", bgcolor = color.new(color.black, 100), height = barTopPad)
+            table.merge_cells(sbar, 0, padBot ? 3 : 0, 6, padBot ? 3 : 0)
         if two
             n1 = array.size(r1T)
             if n1 > 0
                 w1 = int(6 / n1)
                 for i = 0 to n1 - 1
-                    table.cell(sbar, i * w1, 0, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
+                    table.cell(sbar, i * w1, ro, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = na(array.get(r1B, i)) ? cellBg : array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
                     if w1 > 1
-                        table.merge_cells(sbar, i * w1, 0, i * w1 + w1 - 1, 0)
+                        table.merge_cells(sbar, i * w1, ro, i * w1 + w1 - 1, ro)
             if barClock
-                table.cell(sbar, 6, 0, nowStr, text_color = color.white, text_size = panelTxtSize, tooltip = clockTip)
+                table.cell(sbar, 6, ro, nowStr, text_color = color.white, bgcolor = cellBg, text_size = panelTxtSize, tooltip = clockTip)
             n2 = array.size(r2T)
             if n2 > 0
                 for i = 0 to n2 - 1
-                    table.cell(sbar, i, 1, f_fit(array.get(r2T, i)), text_color = array.get(r2C, i), bgcolor = array.get(r2B, i), text_size = panelTxtSize, tooltip = array.get(r2P, i))
+                    table.cell(sbar, i, ro + 1, f_fit(array.get(r2T, i)), text_color = array.get(r2C, i), bgcolor = na(array.get(r2B, i)) ? cellBg : array.get(r2B, i), text_size = panelTxtSize, tooltip = array.get(r2P, i))
             n3 = array.size(r3T)
             if n3 > 0
                 for i = 0 to n3 - 1
                     c0 = n3 <= 3 ? i * int(6 / n3) : i < 2 ? i * 2 : i + 2
                     c1 = n3 <= 3 ? c0 + int(6 / n3) - 1 : i < 2 ? c0 + 1 : c0
-                    table.cell(sbar, c0, 2, f_fit(array.get(r3T, i)), text_color = array.get(r3C, i), bgcolor = array.get(r3B, i), text_size = panelTxtSize, tooltip = array.get(r3P, i))
+                    table.cell(sbar, c0, ro + 2, f_fit(array.get(r3T, i)), text_color = array.get(r3C, i), bgcolor = na(array.get(r3B, i)) ? cellBg : array.get(r3B, i), text_size = panelTxtSize, tooltip = array.get(r3P, i))
                     if c1 > c0
-                        table.merge_cells(sbar, c0, 2, c1, 2)
+                        table.merge_cells(sbar, c0, ro + 2, c1, ro + 2)
         else
             // jeden wiersz: sesja, (zegar), nastepne, godzina, ADR, dzien, tydzien - najwyzej 6
             array.concat(r1T, r2T)
@@ -1914,7 +1925,7 @@ if panelModeIn != "Brak" and barstate.islast
             nA = math.min(array.size(r1T), 6)
             if nA > 0
                 for i = 0 to nA - 1
-                    table.cell(sbar, i, 0, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
+                    table.cell(sbar, i, ro, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = na(array.get(r1B, i)) ? cellBg : array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
 
     if panelModeIn == "Pelny panel"
         // Tabela w ukladzie z v12; tryb kompaktowy pomija trzy wiersze zasiegu sesji
