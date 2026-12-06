@@ -2,6 +2,39 @@
 
 Plik: `indicators/olik-session-map.pine` (Pine Script v6).
 
+## v13.1 (w toku)
+
+Runda poprawek po audycie v13.0 na żywym wykresie. Silnik czasu, poziomy
+i klasyfikacja przebić są bez zmian. Gotowe są poprawki 1 i 2; kolejne dojdą do tej
+sekcji.
+
+### Zmienione
+
+- **Próg scalania etykiet liczony z zakresu osi cen.** v13.0 liczyło próg z zakresu
+  widocznych świec, zakładając, że linie i etykiety nie wpływają na skalę. Przy
+  domyślnej autoskali TradingView wlicza je do skali, więc oś była szersza niż
+  świece, a próg wychodził za mały (na US100 M5 17,7 pkt zamiast około 34) i etykiety
+  się stykały. Teraz zakres do progu to widoczne świece, poziomy pozostałe po filtrze
+  bliskości i rząd wstążki sesji. Input ma nową nazwę:
+  `Prog scalania etykiet (% zakresu osi cen)`.
+- **Wstążka sesji to odcinki pod świecami.** Zamiast znaczników przyklejonych do
+  dolnej granicy obszaru cen (zasłaniały dołki świec) wstążka jest rysowana jako
+  odcinki o grubości 4 w jednym rzędzie, 3% zakresu widocznych świec pod najniższym
+  widocznym low. Każde wystąpienie sesji to jeden odcinek, nakładanie EU-USA jest
+  osobnym odcinkiem w swoim kolorze. Rysowane są tylko odcinki z widocznego okna,
+  najwyżej 60.
+- **Kluczowe godziny** to małe trójkąty w rzędzie wstążki (jeden na świecę, godzina
+  w tooltipie). Rząd napisów czasu (`Godzina przy znaczniku`) leży pod wstążką.
+- Gdy w miejscu rzędu wstążki leży narysowany poziom, rząd schodzi tuż pod niego,
+  żeby linia poziomu nie pokrywała się ze wstążką.
+- Limit linii wskaźnika podniesiony z 200 do 500 (wstążka to do 60 dodatkowych linii).
+
+### Dodane
+
+- **`Skala TradingView: tylko wykres ceny`** (domyślnie OFF). Włącz, jeśli w menu skali
+  cen TradingView masz zaznaczone `Scale price chart only`: próg scalania jest wtedy
+  liczony z samych świec.
+
 ## v13.0
 
 Przebudowa z v12.0. Trzy cele w tej kolejności: czytelny wykres, godziny sesji
