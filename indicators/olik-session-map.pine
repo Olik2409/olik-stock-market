@@ -1,6 +1,6 @@
 //@version=6
 // =============================================================================
-// OLIK Session Map v13.0
+// OLIK Session Map v13.1
 // -----------------------------------------------------------------------------
 // Mapa sesji i plynnosci. Odpowiada na trzy pytania:
 //   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + pasek statusu.
@@ -20,13 +20,16 @@
 //     etykiete; dwie etykiety nigdy nie stoja blizej siebie niz prog scalania.
 //     Etykiety nie sa przesuwane, wiec ich kolejnosc to zawsze kolejnosc cen.
 //   - Poziomy dalsze niz K x ADR od ceny nie sa rysowane.
-//   - Dol wykresu: wstazka sesji (kwadraty) i kluczowe godziny (trojkaty) w jednym
-//     rzedzie. Tuz pod swiecami: jeden rzad napisow czasu (kalendarz, godziny).
+//   - Pod swiecami: wstazka sesji (odcinki) i kluczowe godziny (trojkaty) w jednym
+//     rzedzie, 3% zakresu widocznych swiec pod najnizszym widocznym low. Pod nia
+//     opcjonalny rzad napisow czasu (kalendarz, godziny).
 //   - Gora wykresu: jednowierszowy pasek statusu.
 //   - Preset widoku (Minimal / Standard / Pelny / Wlasny) decyduje, ile warstw
 //     jest na wykresie.
 // Kolumna etykiet potrzebuje wolnego miejsca po prawej stronie wykresu (prawy
-// margines). Prog scalania jest liczony dla automatycznej skali cen.
+// margines). Prog scalania jest liczony z zakresu, ktory TradingView pokazuje na
+// osi cen: przy domyslnej autoskali to widoczne swiece, narysowane poziomy i rzad
+// wstazki (TradingView wlicza linie i etykiety wskaznika do skali).
 //
 // INTERWALY. Sesje sa rysowane do interwalu z inputa "Sesje rysuj do interwalu"
 // (default 1H). Powyzej wskaznik pokazuje same poziomy i pasek statusu (tryb HTF).
@@ -36,7 +39,7 @@
 // mozna wybrac sesje regularna (RTH) albo sesje wykresu.
 // =============================================================================
 
-indicator("OLIK Session Map", "OLIK Session Map", overlay = true, max_boxes_count = 200, max_lines_count = 200, max_labels_count = 200)
+indicator("OLIK Session Map", "OLIK Session Map", overlay = true, max_boxes_count = 200, max_lines_count = 500, max_labels_count = 200)
 
 // =============================================================================
 // TYPY
@@ -641,7 +644,7 @@ autoHideLevels = input.bool(true, "Auto-ukrywanie poziomow wg interwalu", group 
 accentCol      = input.color(#00E5FF, "Kolor akcentu (makro, kalendarz, pasek)", group = g_view, tooltip = "Jeden kolor akcentu dla calego wskaznika: godziny makro, wydarzenia kalendarza, wyroznienia w pasku statusu.")
 
 // --- Sesje: globalne ---
-sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: jeden cienki rzad znacznikow na dole wykresu w kolorze sesji (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
+sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: cienkie odcinki w kolorze sesji w jednym rzedzie pod swiecami (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
 boxTransp   = input.int(94, "Box: przezroczystosc wypelnienia", minval = 92, maxval = 100, group = g_sess)
 sessKeepN   = input.int(2, "Obrys / Box: ile sesji kazdego typu trzymac", minval = 1, maxval = 20, group = g_sess, tooltip = "Osobny limit dla kazdego typu sesji. Wlaczenie GPW nie wypycha juz Azji z wykresu.")
 overlapShow = input.bool(true, "Overlap EU-USA: osobny kolor na wstazce", group = g_sess, tooltip = "Bary, w ktorych trwaja jednoczesnie sesje EU i USA, dostaja na wstazce wlasny kolor.")
@@ -707,8 +710,9 @@ showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
 lvlPrice      = input.bool(false, "Cena w etykiecie", group = g_lvl, tooltip = "OFF = sam kod (PDH, EU H). Cene kazdego poziomu widac po najechaniu kursorem na etykiete.")
 proxK         = input.float(1.5, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w pasku statusu. Filtr dziala na interwalach ponizej 1D.")
-mergePct      = input.float(3.5, "Prog scalania etykiet (% widocznego zakresu cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziomy lezace blizej siebie niz ten prog dostaja JEDNA wspolna etykiete na cenie wyzszego (np. 'PDH · US H'), zamiast dwoch nachodzacych na siebie. Etykiety nigdy nie sa przesuwane, wiec ich kolejnosc zawsze odpowiada kolejnosci cen. Dwie etykiety nigdy nie stoja blizej siebie niz ten prog. Prog rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25) i jest liczony dla automatycznej skali cen. Jesli na niskim panelu wykresu albo po recznym scisnieciu skali napisy sie stykaja, zwieksz te wartosc. 0 = bez scalania.")
+mergePct      = input.float(3.5, "Prog scalania etykiet (% zakresu osi cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziomy lezace blizej siebie niz ten prog dostaja JEDNA wspolna etykiete na cenie wyzszego (np. 'PDH · US H'), zamiast dwoch nachodzacych na siebie. Etykiety nigdy nie sa przesuwane, wiec ich kolejnosc zawsze odpowiada kolejnosci cen. Dwie etykiety nigdy nie stoja blizej siebie niz ten prog. Prog to procent zakresu, ktory TradingView pokazuje na osi cen. Przy domyslnej autoskali TradingView wlicza do skali takze linie i etykiety wskaznika, wiec zakres = widoczne swiece + poziomy pozostale po filtrze bliskosci + rzad wstazki sesji pod swiecami. Jesli w menu skali TradingView masz zaznaczone 'Scale price chart only', wlacz opcje 'Skala TradingView: tylko wykres ceny' ponizej. Prog rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25). Jesli na niskim panelu wykresu albo po recznym scisnieciu skali napisy sie stykaja, zwieksz te wartosc. 0 = bez scalania.")
 mergeAdrPct   = input.float(4.0, "Prog zapasowy (% ADR)", minval = 0, step = 0.5, group = g_lvl, tooltip = "Uzywany tylko wtedy, gdy TradingView nie poda widocznego zakresu wykresu.")
+scaleOnly     = input.bool(false, "Skala TradingView: tylko wykres ceny", group = g_lvl, tooltip = "Wlacz, jesli w menu skali cen TradingView masz zaznaczone 'Scale price chart only' (skala liczona z samych swiec). Prog scalania etykiet jest wtedy liczony z zakresu widocznych swiec. OFF = domyslna autoskala TradingView: do zakresu wchodza tez narysowane poziomy i rzad wstazki sesji.")
 maxLvlLines   = input.int(10, "Maks. linii poziomow (Minimal / Standard)", minval = 1, maxval = 40, group = g_lvl, tooltip = "Gdy poziomow jest wiecej, odpadaja najmniej wazne (kolejnosc waznosci: PDH/PDL, High/Low ostatniej sesji, sesja trwajaca, DO i CC, WO, PWH/PWL, PMH/PML, reszta). Presety Pelny i Wlasny nie maja tego limitu.")
 maxLvlLabels  = input.int(8, "Maks. etykiet poziomow (Minimal / Standard)", minval = 1, maxval = 40, group = g_lvl)
 
@@ -734,12 +738,12 @@ monthStyleIn = input.string("solid", "Styl: poziomy miesieczne i roczne", option
 refWidth     = input.int(1, "Grubosc linii poziomow", minval = 1, maxval = 5, group = g_ref)
 
 // --- Kluczowe godziny ---
-customOn    = input.bool(true, "Kluczowe godziny: znaczniki", group = g_keyh, tooltip = "Maly trojkat w rzedzie wstazki sesji na dole wykresu, tylko dla ostatniego dnia na wykresie. Godziny makro maja kolor akcentu. Znaczniki stoja na dole, bo gorna krawedz zajmuje pasek statusu. Od presetu Standard (alerty dzialaja w kazdym presecie).")
+customOn    = input.bool(true, "Kluczowe godziny: znaczniki", group = g_keyh, tooltip = "Maly trojkat w rzedzie wstazki sesji pod swiecami, tylko dla ostatniego dnia na wykresie. Godziny makro maja kolor akcentu. Godzine znacznika widac po najechaniu na niego kursorem. Od presetu Standard (alerty dzialaja w kazdym presecie).")
 keyEuCSV    = input.string("0900,0930,1100", "Europa - czas Europe/Warsaw (HHMM, CSV)", group = g_keyh, tooltip = "Godziny w czasie warszawskim. Kazda godzina trafia na bar, ktory ja zawiera (na H1 godzina 09:30 stoi na barze 09:00).")
 keyUsCSV    = input.string("0830,0930,1000,1600", "USA - czas America/New_York (HHMM, CSV)", group = g_keyh, tooltip = "Godziny w czasie Nowego Jorku, wiec tygodnie rozjazdu zmiany czasu rozliczaja sie same. 0830 = dane makro, 0930 = otwarcie, 1000 = dane makro, 1600 = zamkniecie.")
 keyAsCSV    = input.string("", "Azja - czas Asia/Tokyo (HHMM, CSV)", group = g_keyh)
 keyMacroCSV = input.string("0830,1000", "Godziny makro - czas America/New_York (HHMM, CSV)", group = g_keyh, tooltip = "Godziny publikacji danych USA. Te z listy USA dostaja kolor akcentu.")
-keyTextOn   = input.bool(false, "Godzina przy znaczniku (etykieta)", group = g_keyh, tooltip = "Dopisuje godzine pod swiecami ostatniego dnia, w jednym rzedzie z wydarzeniami kalendarza. Napisy lezace blisko siebie w czasie sa laczone w jeden, wiec nie nachodza na siebie. Domyslnie OFF: kazdy napis to dodatkowa etykieta na wykresie.")
+keyTextOn   = input.bool(false, "Godzina przy znaczniku (etykieta)", group = g_keyh, tooltip = "Dopisuje godzine w rzedzie napisow pod wstazka sesji (ostatni dzien wykresu), w jednym rzedzie z wydarzeniami kalendarza. Napisy lezace blisko siebie w czasie sa laczone w jeden, wiec nie nachodza na siebie. Domyslnie OFF: kazdy napis to dodatkowa etykieta na wykresie.")
 keyVline    = input.bool(false, "Pionowa linia", group = g_keyh)
 keyVlineTr  = input.int(85, "Pionowa linia: przezroczystosc", minval = 80, maxval = 100, group = g_keyh)
 autoAnchor  = input.bool(false, "Pionowe linie open / close sesji", group = g_keyh, tooltip = "Pionowa linia w kolorze sesji na realnym open (kreskowana) i close (kropkowana) kazdej sesji. Bez napisow, zeby nic nie wchodzilo na swiece. Default OFF.")
@@ -998,7 +1002,9 @@ sbOr = orSessSel == "Azja" ? sbAz : orSessSel == "EU" ? sbEu : sbUs
 [orBars, orHi, orLo] = f_openingRange(intraday and orShow and t2, sbOr, bT, bH, bL, orLen * 60000, orCol, orKeepN)
 
 // =============================================================================
-// WSTAZKA SESJI - jeden cienki rzad na dole wykresu (nic nie zaslania swiec)
+// WSTAZKA SESJI - odcinki w jednym rzedzie POD swiecami (nic nie zaslania swiec).
+// Tutaj powstaje lista odcinkow; rysowane sa na ostatnim barze, w bloku kolumny
+// poziomow, bo wysokosc rzedu zalezy od widocznego zakresu cen.
 // =============================================================================
 // Fazy rozszerzone USA: tylko akcje i ETF-y USA, liczone w czasie Nowego Jorku
 isUsEquity = isEquity and syminfo.timezone == nyTz
@@ -1011,6 +1017,51 @@ inEu = onEu and sbEu.any
 inUs = onUs and sbUs.any
 inGp = onGp and sbGp.any
 color ribCol = not ribbonOn ? na : inEu and inUs and overlapShow ? overlapCol : inUs ? colUSA : inEu ? colEU : inGp ? colGPW : inAz ? colAzja : preIn ? colPre : postIn ? colPost : nightIn ? colNight : na
+// Stan wstazki na tym barze: 0 brak, 1 Azja, 2 EU, 3 USA, 4 GPW, 5 nakladanie EU-USA,
+// 6 pre-market, 7 post-market, 8 sesja nocna
+int ribCode = not ribbonOn ? 0 : inEu and inUs and overlapShow ? 5 : inUs ? 3 : inEu ? 2 : inGp ? 4 : inAz ? 1 : preIn ? 6 : postIn ? 7 : nightIn ? 8 : 0
+// Wystapienie sesji: dwa kolejne dni tej samej sesji to dwa odcinki, takze na akcjach,
+// gdzie miedzy sesjami nie ma zadnej swiecy
+int ribSid = ribCode == 5 or ribCode == 3 ? nz(sbUs.sid) : ribCode == 2 ? nz(sbEu.sid) : ribCode == 4 ? nz(sbGp.sid) : ribCode == 1 ? nz(sbAz.sid) : 0
+
+// Widoczne okno wykresu (na, gdy TradingView go nie poda)
+int visL = chart.left_visible_bar_time
+int visR = chart.right_visible_bar_time
+
+// Odcinek = ciag kolejnych swiec z tym samym stanem i tym samym wystapieniem sesji.
+// Nakladanie EU-USA ma wlasny stan, wiec jest osobnym odcinkiem w swoim kolorze.
+var array<int>   g_ribX1 = array.new<int>()     // czas pierwszej swiecy odcinka
+var array<int>   g_ribX2 = array.new<int>()     // czas ostatniej swiecy odcinka
+var array<color> g_ribCl = array.new<color>()
+var int   ribRunCode = 0
+var int   ribRunSid  = 0
+var int   ribRunX1   = na
+var int   ribRunX2   = na
+var int   ribRunN    = 0
+var color ribRunCol  = na
+maxRib = 60                                      // limit odcinkow na wykresie
+if ribCode != ribRunCode or (ribCode != 0 and ribSid != ribRunSid)
+    if ribRunCode != 0
+        // odcinek z jednej swiecy konczy sie na nastepnej swiecy, zeby mial dlugosc
+        rx2 = ribRunN > 1 ? ribRunX2 : time
+        // zostaja tylko odcinki nakladajace sie na widoczne okno; gdy TradingView
+        // nie poda okna - ostatnie maxRib odcinkow
+        if na(visL) or na(visR) or (rx2 >= visL and ribRunX1 <= visR)
+            array.push(g_ribX1, ribRunX1)
+            array.push(g_ribX2, rx2)
+            array.push(g_ribCl, ribRunCol)
+            if array.size(g_ribX1) > maxRib
+                array.shift(g_ribX1)
+                array.shift(g_ribX2)
+                array.shift(g_ribCl)
+    ribRunCode := ribCode
+    ribRunSid  := ribSid
+    ribRunX1   := time
+    ribRunN    := 0
+    ribRunCol  := ribCol
+if ribCode != 0
+    ribRunX2 := time
+    ribRunN  += 1
 
 // =============================================================================
 // KLUCZOWE GODZINY - znaczniki w rzedzie wstazki, tylko ostatni dzien wykresu
@@ -1039,16 +1090,10 @@ if na(g_keyDay) or g_keyDay != dayStartLast
     array.clear(g_keyHitMac)
     g_keyDay := dayStartLast
 
-bool keyStdHit = false
-bool keyMacHit = false
 if array.size(keyTs) > 0
     for i = 0 to array.size(keyTs) - 1
         kTs  = array.get(keyTs, i)
         kMac = array.get(keyMacro, i)
-        if kMac
-            keyMacHit := true
-        else
-            keyStdHit := true
         // alert pomijamy, gdy w tej samej minucie byl open albo close sesji
         if alertCustom and not array.includes(g_evts, kTs)
             alert("OLIK | KEY HOUR " + str.format_time(kTs, "HH:mm", tz) + " " + tzTag + " | " + syminfo.ticker, alert.freq_once_per_bar)
@@ -1058,21 +1103,15 @@ if array.size(keyTs) > 0
             array.push(g_keyHitMac, kMac)
             if keyVline
                 array.push(g_keyLines, line.new(bar_index, low, bar_index, high, xloc = xloc.bar_index, extend = extend.both, color = color.new(kMac ? accentCol : refCol, keyVlineTr), style = line.style_dotted, width = 1))
-// Jeden rzad na dole wykresu: kwadrat = sesja, trojkat = kluczowa godzina. Na barze
-// z kluczowa godzina trojkat ZASTEPUJE kwadrat, wiec znaczniki nigdy sie nie pokrywaja.
-// (Gorna krawedz zostaje wolna dla paska statusu.)
-keyMarkOn = isToday and t1 and (keyStdHit or keyMacHit)
-plotshape(not na(ribCol) and not keyMarkOn, "Wstazka sesji", shape.square, location.bottom, ribCol, size = size.tiny, display = display.pane)
-plotshape(keyMarkOn and not keyMacHit, "Kluczowa godzina", shape.triangleup, location.bottom, refCol,    size = size.tiny, display = display.pane)
-plotshape(keyMarkOn and keyMacHit,     "Godzina makro",    shape.triangleup, location.bottom, accentCol, size = size.tiny, display = display.pane)
+// Znaczniki godzin (trojkaty) sa rysowane na ostatnim barze, w rzedzie wstazki sesji.
 
 // =============================================================================
-// WIDOCZNY ZAKRES CEN - do progu scalania etykiet i wysokosci znacznikow
+// WIDOCZNY ZAKRES CEN - do progu scalania etykiet i wysokosci rzedu wstazki
 // =============================================================================
 var float visHi   = na
 var float visLo   = na
 var int   visBars = 0
-if time >= chart.left_visible_bar_time and time <= chart.right_visible_bar_time
+if time >= visL and time <= visR
     visHi   := na(visHi) ? high : math.max(visHi, high)
     visLo   := na(visLo) ? low  : math.min(visLo, low)
     visBars += 1
@@ -1123,6 +1162,8 @@ var array<line>  g_lvlLines  = array.new<line>()
 var array<label> g_lvlLabels = array.new<label>()
 var array<label> g_mkLabels  = array.new<label>()   // etykiety godzin i kalendarza
 var array<line>  g_calLines  = array.new<line>()
+var array<line>  g_ribLines  = array.new<line>()    // odcinki wstazki sesji
+var array<label> g_ribMk     = array.new<label>()   // trojkaty kluczowych godzin
 
 // Wyniki ostatniego bara dla paska statusu
 string nearUpCode = na
@@ -1141,6 +1182,8 @@ if barstate.islast
     f_capLabels(g_lvlLabels, 0)
     f_capLabels(g_mkLabels, 0)
     f_capLines(g_calLines, 0)
+    f_capLines(g_ribLines, 0)
+    f_capLabels(g_ribMk, 0)
 
     // --- 1) kandydaci: poziomy sesji + poziomy referencyjne ---
     lv = array.new<Lvl>()
@@ -1198,13 +1241,35 @@ if barstate.islast
             if math.abs(qb.p - close) > proxK * adr
                 qb.keep := false
 
-    // --- 4) prog scalania: procent widocznego zakresu cen; gdy TradingView go nie poda,
-    //        procent ADR (prog zapasowy) ---
+    // --- 4) prog scalania: procent zakresu, ktory TradingView pokazuje na osi cen;
+    //        gdy TradingView nie poda widocznego okna - procent ADR (prog zapasowy) ---
     visOk := not na(visHi) and not na(visLo) and visHi > visLo
-    // Linie i etykiety nie zmieniaja automatycznej skali wykresu, wiec o tym, ile miejsca
-    // jest na ekranie, decyduje zakres widocznych swiec.
-    float rHi = visOk ? visHi : fbHi
-    float rLo = visOk ? visLo : fbLo
+    // zakres swiec: widoczne okno, a bez niego ostatnie 200 swiec
+    float cHi = visOk ? visHi : fbHi
+    float cLo = visOk ? visLo : fbLo
+    cSpan = cHi - cLo
+    // Rzad wstazki sesji: 3% zakresu widocznych swiec pod najnizszym widocznym low.
+    // Pod nim, o 4% zakresu osi, rzad napisow czasu (gdy sa jakies napisy).
+    float yRib = cLo - cSpan * 0.03
+    ribRowOn = array.size(g_ribX1) > 0 or ribRunCode != 0 or array.size(g_keyHitBar) > 0
+    txtRowOn = (keyTextOn and array.size(g_keyHitTs) > 0) or (calShow and t1 and array.size(calTs) > 0)
+    // Przy domyslnej autoskali TradingView wlicza do skali cen takze linie i etykiety
+    // wskaznika. Os cen obejmuje wiec widoczne swiece, poziomy pozostale po filtrze
+    // bliskosci i rzedy pod swiecami - i z tego zakresu liczony jest prog.
+    // "Skala TradingView: tylko wykres ceny" = skala z samych swiec, prog tak samo.
+    float rHi = cHi
+    float rLo = cLo
+    if not scaleOnly
+        if nAll > 0
+            for i = 0 to nAll - 1
+                qr = array.get(lv, i)
+                if qr.keep
+                    rHi := math.max(rHi, qr.p)
+                    rLo := math.min(rLo, qr.p)
+        if ribRowOn or txtRowOn
+            rLo := math.min(rLo, yRib)
+        if txtRowOn
+            rLo := math.min(rLo, yRib - (rHi - rLo) * 0.04)
     // wieksza czcionka = wyzszy napis = wiekszy odstep potrzebny, zeby napisy sie nie stykaly
     lblF = lvlLblSizeIn == "tiny" ? 0.8 : lvlLblSizeIn == "normal" ? 1.25 : 1.0
     mergeThr := mergePct <= 0 ? 0.0 : visOk ? (rHi - rLo) * mergePct * lblF / 100 : adrOk ? adr * mergeAdrPct * lblF / 100 : (rHi - rLo) * mergePct * lblF / 100
@@ -1318,19 +1383,51 @@ if barstate.islast
             if showLvlLabels
                 array.push(g_lvlLabels, label.new(xCol, array.get(gTop, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
 
-    // --- 7) napisy czasu: godziny (opcja) i kalendarz - JEDEN rzad tuz pod swiecami ---
-    // Rzad lezy pod najnizszym punktem wykresu i pod wszystkimi etykietami poziomow,
-    // a gorna krawedz zostaje dla paska statusu. Napisy lezace blisko siebie w czasie
-    // sa laczone w jeden, wiec nigdy na siebie nie nachodza.
-    ySpan = rHi - rLo
-    float yMk = rLo - ySpan * 0.035
-    // jesli w tym miejscu lezy narysowany poziom, rzad schodzi pod niego (px jest malejaco)
-    rowGap = math.max(mergeThr, ySpan * 0.03)
+    // --- 7) pod swiecami: rzad wstazki sesji z kluczowymi godzinami, a pod nim
+    //        JEDEN rzad napisow czasu (godziny - opcja - i kalendarz) ---
+    // Gorna krawedz wykresu zostaje dla paska statusu. Napisy lezace blisko siebie
+    // w czasie sa laczone w jeden, wiec nigdy na siebie nie nachodza.
+    rSpan  = rHi - rLo
+    txtGap = rSpan * 0.04
+    // Jesli w miejscu rzedow lezy narysowany poziom, rzedy schodza tuz pod niego, zeby
+    // linia poziomu nie pokrywala sie ze wstazka ani nie przecinala napisow (px malejaco)
+    rowPad = rSpan * 0.015
     if nKept > 0
         for j = 0 to nKept - 1
             pLv = array.get(px, j)
-            if math.abs(pLv - yMk) < rowGap
-                yMk := pLv - rowGap
+            if pLv < yRib + rowPad and pLv > yRib - (txtRowOn ? txtGap : 0.0) - rowPad
+                yRib := pLv - rowPad
+    float yMk = yRib - txtGap
+    // wstazka: zamkniete odcinki + odcinek sesji, ktora jeszcze trwa
+    nRib    = array.size(g_ribX1)
+    ribLive = ribRunCode != 0 and (na(visR) or ribRunX1 <= visR)
+    if nRib > 0
+        for i = (ribLive and nRib >= maxRib ? 1 : 0) to nRib - 1
+            array.push(g_ribLines, line.new(array.get(g_ribX1, i), yRib, array.get(g_ribX2, i), yRib, xloc = xloc.bar_time, color = array.get(g_ribCl, i), width = 4))
+    if ribLive
+        array.push(g_ribLines, line.new(ribRunX1, yRib, ribRunN > 1 ? ribRunX2 : time_close, yRib, xloc = xloc.bar_time, color = ribRunCol, width = 4))
+    // kluczowe godziny ostatniego dnia: maly trojkat w rzedzie wstazki, jeden na swiece
+    // (godzina makro = kolor akcentu); godziny w tooltipie
+    nKeyMk = array.size(g_keyHitBar)
+    if nKeyMk > 0
+        kbX = array.new<int>()
+        kbT = array.new<string>()
+        kbM = array.new<bool>()
+        for i = 0 to nKeyMk - 1
+            kb  = array.get(g_keyHitBar, i)
+            kTx = str.format_time(array.get(g_keyHitTs, i), "HH:mm", tz)
+            pos = array.indexof(kbX, kb)
+            if pos < 0
+                array.push(kbX, kb)
+                array.push(kbT, kTx)
+                array.push(kbM, array.get(g_keyHitMac, i))
+            else
+                if not str.contains(array.get(kbT, pos), kTx)
+                    array.set(kbT, pos, array.get(kbT, pos) + ", " + kTx)
+                if array.get(g_keyHitMac, i)
+                    array.set(kbM, pos, true)
+        for k = 0 to array.size(kbX) - 1
+            array.push(g_ribMk, label.new(array.get(kbX, k), yRib, "", xloc = xloc.bar_time, yloc = yloc.price, color = array.get(kbM, k) ? accentCol : refCol, style = label.style_triangleup, size = size.tiny, tooltip = array.get(kbT, k) + " " + tzTag))
     // szerokosc jednego znaku w swiecach: ostroznie 1 znak = 1% widocznych swiec
     chW   = visOk and visBars > 0 ? math.max(0.5, visBars / 100.0) : 1.5
     // sredni czas na swiece z ostatnich 200 swiec (z przerwami nocnymi i weekendami),
