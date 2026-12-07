@@ -3,10 +3,10 @@
 // OLIK Session Map v13.1
 // -----------------------------------------------------------------------------
 // Mapa sesji i plynnosci. Odpowiada na trzy pytania:
-//   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + pasek statusu.
+//   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + panel.
 //   2. Gdzie lezy niezdjeta plynnosc    -> High/Low sesji, PDH/PDL i inne poziomy
 //                                          w jednej kolumnie przy prawej krawedzi.
-//   3. Ile dziennego zasiegu zuzyto     -> procent ADR w pasku statusu.
+//   3. Ile dziennego zasiegu zuzyto     -> procent ADR w panelu.
 //
 // SILNIK CZASU. Kazda sesja jest zdefiniowana w strefie SWOJEJ gieldy (Tokio:
 // Asia/Tokyo, Europa: Europe/Berlin, USA: America/New_York, GPW: Europe/Warsaw)
@@ -39,7 +39,7 @@
 //     wykres ceny".
 //
 // INTERWALY. Sesje sa rysowane do interwalu z inputa "Sesje rysuj do interwalu"
-// (default 1H). Powyzej wskaznik pokazuje same poziomy i pasek statusu (tryb HTF).
+// (default 1H). Powyzej wskaznik pokazuje same poziomy i panel (tryb HTF).
 //
 // POZIOMY DZIENNE pochodza z dziennego bara feedu. Dla FX (OANDA i podobne) doba
 // feedu zaczyna sie o 17:00 czasu Nowego Jorku, a nie o polnocy. Dla akcji i ETF
@@ -164,7 +164,7 @@ f_dur(float _min) =>
 
 // Skrot dnia tygodnia (1 = niedziela ... 7 = sobota)
 f_dowPl(int _d) =>
-    _d == 1 ? "nd" : _d == 2 ? "pn" : _d == 3 ? "wt" : _d == 4 ? "sr" : _d == 5 ? "czw" : _d == 6 ? "pt" : "sob"
+    _d == 1 ? "nd" : _d == 2 ? "pn" : _d == 3 ? "wt" : _d == 4 ? "śr" : _d == 5 ? "czw" : _d == 6 ? "pt" : "sob"
 
 // Cena w zapisie polskim: spacja co trzy cyfry, przecinek dziesietny ("27 290,0")
 f_px(float _v) =>
@@ -569,7 +569,7 @@ f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code
                     array.push(_a, Lvl.new(rec.l, pre + _code + " L", _col, _sty, _wid, prio, rec.lBar, true, rTip + (rec.lKind == 3 ? tTip : "")))
     0
 
-// Opis sesji do tooltipa paska statusu: zasieg jako procent sredniej oraz status
+// Opis sesji do tooltipa panelu: zasieg jako procent sredniej oraz status
 // High/Low ostatniej zamknietej sesji tego typu.
 f_sessTip(SessState _st, string _name) =>
     string s = _name + (_st.live and (na(_st.pe) or timenow < _st.pe) ? " (trwa): " : ": ")
@@ -636,7 +636,7 @@ g_lvl   = "Poziomy: wyglad, filtr, etykiety"
 g_ref   = "Poziomy referencyjne"
 g_or    = "Opening Range"
 g_ext   = "USA: fazy rozszerzone"
-g_panel = "Pasek statusu / panel"
+g_panel = "Panel"
 g_alert = "Alerty"
 
 // =============================================================================
@@ -644,9 +644,9 @@ g_alert = "Alerty"
 // =============================================================================
 
 // --- Widok ---
-presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, pasek statusu. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), Cash close USA. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO, Opening Range i fazy rozszerzone USA. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
-tz             = input.string("Europe/Warsaw", "Strefa wyswietlania", options = ["Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland", "UTC"], group = g_view, tooltip = "Sluzy WYLACZNIE do pokazywania godzin w pasku statusu, na znacznikach i w alertach. Godziny sesji sa liczone w strefach gield (grupa Sesje), wiec zmiany czasu rozliczaja sie same.")
-maxSessTfIn    = input.string("1h", "Sesje rysuj do interwalu", options = ["5m", "15m", "30m", "1h", "2h", "4h"], group = g_view, tooltip = "Powyzej tego interwalu sesje NIE sa rysowane - jedna swieca obejmowalaby kilka sesji. Na H4/D1/W1/M1 wskaznik pokazuje same poziomy i pasek statusu (tryb HTF). High/Low sesji jest identyczny na M5-H1; powyzej H1 granice sesji przestaja pasowac do swiec.")
+presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, panel. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), Cash close USA. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO, Opening Range i fazy rozszerzone USA. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
+tz             = input.string("Europe/Warsaw", "Strefa wyswietlania", options = ["Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland", "UTC"], group = g_view, tooltip = "Sluzy WYLACZNIE do pokazywania godzin w panelu, na znacznikach i w alertach. Godziny sesji sa liczone w strefach gield (grupa Sesje), wiec zmiany czasu rozliczaja sie same.")
+maxSessTfIn    = input.string("1h", "Sesje rysuj do interwalu", options = ["5m", "15m", "30m", "1h", "2h", "4h"], group = g_view, tooltip = "Powyzej tego interwalu sesje NIE sa rysowane - jedna swieca obejmowalaby kilka sesji. Na H4/D1/W1/M1 wskaznik pokazuje same poziomy i panel (tryb HTF). High/Low sesji jest identyczny na M5-H1; powyzej H1 granice sesji przestaja pasowac do swiec.")
 autoHideLevels = input.bool(true, "Auto-ukrywanie poziomow wg interwalu", group = g_view, tooltip = "Na W1/M1 chowa poziomy dzienne (PDH/PDL/PDC/DO/ADR), na M1 dodatkowo tygodniowe (WO/PWH/PWL). Poziomy miesieczne i roczne zostaja. OFF = pokazuj wszystko, co wlaczone.")
 accentCol      = input.color(#00E5FF, "Kolor akcentu (panel)", group = g_view, tooltip = "Kolor tytulu, ramki i wyroznien w panelu.")
 
@@ -665,7 +665,7 @@ lblAzja    = input.string("AZJA", "AZJA: nazwa (pasek, alerty)", group = g_sess)
 codeAzja   = input.string("AS", "AZJA: skrot (etykiety poziomow)", group = g_sess)
 sessAzja   = input.session("0900-1530", "AZJA: godziny (czas gieldy)", group = g_sess, tooltip = "Godziny w czasie gieldy, czyli w strefie z pola nizej. Zmiany czasu rozliczaja sie same.")
 tzAzja     = input.string("Asia/Tokyo", "AZJA: strefa gieldy", options = ["Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland", "UTC"], group = g_sess)
-daysAzja   = input.string("23456", "AZJA: dni sesji", group = g_sess, tooltip = "Dni tygodnia w strefie gieldy: 1 = niedziela, 2 = poniedzialek ... 7 = sobota. Default 23456 = poniedzialek-piatek. Ten sam filtr steruje rysowaniem sesji, alertami i odliczaniem w pasku statusu.")
+daysAzja   = input.string("23456", "AZJA: dni sesji", group = g_sess, tooltip = "Dni tygodnia w strefie gieldy: 1 = niedziela, 2 = poniedzialek ... 7 = sobota. Default 23456 = poniedzialek-piatek. Ten sam filtr steruje rysowaniem sesji, alertami i odliczaniem w panelu.")
 colAzja    = input.color(#2962FF, "AZJA: kolor", group = g_sess)
 hlAzja     = input.bool(true, "AZJA: High/Low", group = g_sess)
 
@@ -709,7 +709,7 @@ mkKeepN      = input.int(6, "Znaczniki przebicia: ile ostatnich", minval = 0, ma
 mkCode       = input.bool(true, "Znacznik: kod poziomu", group = g_hl, tooltip = "ON: przy symbolu stoi kod przebitego poziomu, np. '▼ US L'. OFF: sam symbol.")
 confMin      = input.int(15, "Potwierdzenie sweepa (minuty)", minval = 0, step = 5, group = g_hl, tooltip = "Knot za poziom z zamknieciem z powrotem nie jest od razu sweepem: poziom dostaje status 'testowany' i czeka tyle minut. Jesli w tym czasie zadna swieca klasyfikacji nie zamknie sie za poziomem, sweep jest potwierdzony i znacznik staje na swiecy knota. Jesli ktoras zamknie sie za poziomem, jest to wybicie (znacznik na tej swiecy). Minuty sa zaokraglane w gore do pelnych swiec klasyfikacji (15 min przy klasyfikacji 5m = 3 swiece). Alert SWEEP wychodzi dopiero w chwili potwierdzenia. 0 = bez potwierdzenia: sweep zapada od razu na swiecy knota.")
 brkTfIn      = input.string("5m", "Klasyfikacja przebicia na zamknieciu", options = ["swiecy wykresu", "5m", "15m", "1h"], group = g_hl, tooltip = "Na czyim zamknieciu zapada klasyfikacja sweep / wybicie. Staly interwal (5m, 15m, 1h) = klasyfikacja i znaczniki sa takie same na kazdym interwale wykresu: na wykresie drobniejszym decyzja zapada na zamknieciu swiecy stalego interwalu, na grubszym jest liczona z barow 5-minutowych. 'swiecy wykresu' = ten sam poziom moze byc sweepem na M5 i wybiciem na H1. Bez repaintu.")
-avgLen       = input.int(20, "Sredni zasieg sesji z N sesji", minval = 2, maxval = 200, group = g_hl, tooltip = "Procent zasiegu sesji (tooltip paska statusu, pelny panel) porownuje sesje ze srednia z tylu ostatnich ZAMKNIETYCH sesji tego samego typu.")
+avgLen       = input.int(20, "Sredni zasieg sesji z N sesji", minval = 2, maxval = 200, group = g_hl, tooltip = "Procent zasiegu sesji (tooltip panelu) porownuje sesje ze srednia z tylu ostatnich ZAMKNIETYCH sesji tego samego typu.")
 hlStyleIn    = input.string("solid", "Styl linii High/Low", options = ["solid", "dashed", "dotted"], group = g_hl)
 liveStyleIn  = input.string("dotted", "Styl linii sesji trwajacej", options = ["solid", "dashed", "dotted"], group = g_hl)
 hlWidth      = input.int(1, "Grubosc linii High/Low", minval = 1, maxval = 5, group = g_hl)
@@ -720,7 +720,7 @@ colOff        = input.int(3, "Kolumna etykiet: odsuniecie od ostatniej swiecy (b
 showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
 lvlPrice      = input.bool(false, "Cena w etykiecie", group = g_lvl, tooltip = "OFF = sam kod (PDH, EU H). Cene kazdego poziomu widac po najechaniu kursorem na etykiete.")
-proxK         = input.float(1.5, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w pasku statusu. Filtr dziala na interwalach ponizej 1D.")
+proxK         = input.float(1.5, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w panelu. Filtr dziala na interwalach ponizej 1D.")
 mergePct      = input.float(3.0, "Odstep etykiet (% osi cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Najmniejszy odstep w pionie miedzy dwiema etykietami poziomow, czyli wysokosc jednej etykiety w procentach zakresu osi cen. Kazdy poziom ma wlasna etykiete w kolorze swojej linii. Gdy dwa poziomy leza blizej siebie niz ten odstep, ich etykiety sa rozsuwane symetrycznie wokol sredniej ceny, a cienki lacznik prowadzi od konca linii do etykiety; kolejnosc etykiet zawsze odpowiada kolejnosci cen. Wspolna etykiete (np. 'EU L · AS L') dostaja tylko poziomy lezace na tej samej cenie (roznica najwyzej cwierc odstepu). Zakres osi przy domyslnej autoskali TradingView = widoczne swiece + poziomy pozostale po filtrze bliskosci + rzad wstazki sesji. Jesli w menu skali TradingView masz zaznaczone 'Scale price chart only', wlacz opcje 'Skala TradingView: tylko wykres ceny' ponizej. Odstep rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25). Jesli napisy sie stykaja, zwieksz te wartosc. 0 = bez rozsuwania.")
 mergeAdrPct   = input.float(4.0, "Odstep zapasowy (% ADR)", minval = 0, step = 0.5, group = g_lvl, tooltip = "Uzywany tylko wtedy, gdy TradingView nie poda widocznego zakresu wykresu.")
 scaleOnly     = input.bool(false, "Skala TradingView: tylko wykres ceny", group = g_lvl, tooltip = "Wlacz, jesli w menu skali cen TradingView masz zaznaczone 'Scale price chart only' (skala liczona z samych swiec). Odstep etykiet jest wtedy liczony z zakresu widocznych swiec. OFF = domyslna autoskala TradingView: do zakresu wchodza tez narysowane poziomy i rzad wstazki sesji.")
@@ -764,12 +764,13 @@ colNight   = input.color(color.new(#00C853, 78), "Kolor: nocna", group = g_ext)
 colPre     = input.color(color.new(#00C853, 50), "Kolor: pre-market", group = g_ext)
 colPost    = input.color(color.new(#00C853, 62), "Kolor: post-market", group = g_ext)
 
-// --- Pasek statusu / panel ---
-panelModeIn   = input.string("Pasek statusu", "Tryb", options = ["Pasek statusu", "Pelny panel", "Brak"], group = g_panel, tooltip = "Pasek statusu: dwa wiersze. Wiersz 1: trwajaca sesja i czas do jej konca, najblizsze otwarcie sesji. Wiersz 2: procent ADR, zasieg sesji, zmiana dnia i tygodnia, najblizszy poziom nad i pod cena. Szczegoly w tooltipach komorek. Pelny panel: tabela w ukladzie z v12.")
-barLayoutIn   = input.string("2 wiersze", "Uklad paska", options = ["2 wiersze", "1 wiersz"], group = g_panel, tooltip = "'1 wiersz': sesja, nastepne otwarcie, ADR, dzien, tydzien (najwyzej 6 komorek); zasieg sesji i poziomy sa wtedy w tooltipach.")
-barTopPad     = input.float(0, "Pasek: odsuniecie od krawedzi wykresu (% wysokosci)", minval = 0, maxval = 40, step = 1, group = g_panel, tooltip = "Pusty, przezroczysty odstep miedzy krawedzia wykresu a paskiem. W aplikacji mobilnej TradingView nazwa instrumentu i legenda zaslaniaja gorna krawedz wykresu: ustaw tu okolo 8-12, zeby pasek zszedl pod nie. Skrypt nie potrafi rozpoznac telefonu, wiec ustawienie dziala tak samo na komputerze. 0 = pasek przy samej krawedzi. Dla pozycji dolnych odstep jest pod paskiem.")
-barPos        = input.string("top_center", "Pasek statusu: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Gorna krawedz wykresu jest wolna od innych elementow wskaznika, dlatego pasek domyslnie stoi tam. Pozycje dolne moga zaslaniac fragment wstazki sesji; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
-panelPos      = input.string("top_left", "Pelny panel: pozycja", options = ["top_left", "middle_left", "bottom_left", "top_center", "bottom_center", "top_right", "middle_right", "bottom_right"], group = g_panel, tooltip = "Pelny panel to duza tabela i zawsze zaslania fragment wykresu. Lewa strona zaslania tylko starsze swiece; prawa strona zaslania kolumne etykiet poziomow.")
+// --- Panel / pasek statusu ---
+panelModeIn   = input.string("Panel", "Tryb", options = ["Panel", "Pasek", "Brak"], group = g_panel, tooltip = "Panel: waska, pionowa tabela 'OLIK Session Map' (sesja i czas do jej konca, nastepne otwarcie, ADR, zasieg sesji, zmiana dnia i tygodnia, najblizszy poziom nad i pod cena, ostatnie przebicie, bilans sesji). Pasek: poziomy pasek statusu w dwoch wierszach, wygodniejszy w aplikacji mobilnej. Szczegoly w tooltipach komorek.")
+barLayoutIn   = input.string("2 wiersze", "Pasek: uklad", options = ["2 wiersze", "1 wiersz"], group = g_panel, tooltip = "'1 wiersz': sesja, nastepne otwarcie, ADR, dzien, tydzien (najwyzej 6 komorek); zasieg sesji i poziomy sa wtedy w tooltipach.")
+barTopPad     = input.float(0, "Odsuniecie od krawedzi (% wysokosci)", minval = 0, maxval = 40, step = 1, group = g_panel, tooltip = "Pusty, przezroczysty odstep miedzy krawedzia wykresu a panelem albo paskiem. W aplikacji mobilnej TradingView nazwa instrumentu i legenda zaslaniaja gorna krawedz wykresu: ustaw tu okolo 8-12, zeby tabela zeszla pod nie. Skrypt nie potrafi rozpoznac telefonu, wiec ustawienie dziala tak samo na komputerze. 0 = przy samej krawedzi. Dla pozycji dolnych odstep jest pod tabela.")
+barPos        = input.string("top_center", "Pasek: pozycja", options = ["top_center", "bottom_center", "top_left", "top_right", "bottom_left", "bottom_right", "middle_left", "middle_right"], group = g_panel, tooltip = "Pozycje dolne moga zaslaniac fragment wstazki sesji; pozycje prawe moga zaslaniac kolumne etykiet poziomow.")
+panelPos      = input.string("top_left", "Panel: pozycja", options = ["top_left", "middle_left", "bottom_left", "top_center", "bottom_center", "top_right", "middle_right", "bottom_right"], group = g_panel, tooltip = "Lewa strona zaslania tylko starsze swiece; prawa strona moze zaslaniac kolumne etykiet poziomow.")
+panelLast     = input.bool(true, "Panel: ostatnie przebicie", group = g_panel, tooltip = "Wiersz 'Ostatnie': ostatnie przebicie High/Low zamknietej sesji (symbol, kod poziomu, godzina). Szczegoly w tooltipie.")
 panelSizeIn   = input.string("small", "Rozmiar tekstu", options = ["tiny", "small", "normal"], group = g_panel)
 panelBgCol    = input.color(#0B0E14, "Tlo", group = g_panel)
 panelBgTrans  = input.int(5, "Tlo: przezroczystosc", minval = 0, maxval = 100, group = g_panel)
@@ -779,9 +780,8 @@ adrPctShow    = input.bool(true, "Procent zuzytego ADR", group = g_panel, toolti
 barRange      = input.bool(true, "Komorka: zasieg sesji", group = g_panel, tooltip = "Zasieg trwajacej (a gdy zadna nie trwa: ostatnio zakonczonej) sesji jako procent sredniej z N sesji. Ponizej 50% przygaszona czerwien, 50-100% bialy, powyzej 100% zielony.")
 showSentiment = input.bool(true, "Zmiana dnia i tygodnia (D, W)", group = g_panel, tooltip = "Procent zmiany ceny wzgledem otwarcia dnia (D) i tygodnia (W): nad otwarciem zielony, pod czerwony.")
 barLevels     = input.bool(true, "Najblizszy poziom nad i pod cena", group = g_panel, tooltip = "Dwie komorki: kod poziomu i odleglosc od ceny w jednostkach ADR; kolor akcentu, gdy poziom jest nie dalej niz 0,10 ADR. Liczone ze wszystkich wlaczonych poziomow, takze tych ukrytych przez filtr bliskosci.")
-barRow3       = input.bool(false, "Wiersz 3: bilans sesji", group = g_panel, tooltip = "Trzeci wiersz paska: zmiana ceny od otwarcia do zamkniecia kazdej z dzisiejszych sesji (albo do teraz, gdy sesja trwa). Bilans jest tez zawsze w tooltipie komorki sesji.")
-barClock      = input.bool(false, "Zegar w pasku", group = g_panel, tooltip = "Godzina w strefie wyswietlania. Domyslnie OFF: zegar ma juz TradingView.")
-panelCompact  = input.bool(false, "Pelny panel: wersja kompaktowa", group = g_panel, tooltip = "Ukrywa trzy wiersze z zasiegiem sesji.")
+barRow3       = input.bool(true, "Bilans sesji", group = g_panel, tooltip = "Panel: sekcja z jednym wierszem na sesje. Pasek: trzeci wiersz. Zmiana ceny od otwarcia do zamkniecia kazdej z dzisiejszych sesji (albo do teraz, gdy sesja trwa). Bilans jest tez zawsze w tooltipie komorki sesji.")
+barClock      = input.bool(false, "Pasek: zegar", group = g_panel, tooltip = "Godzina w strefie wyswietlania. Domyslnie OFF: zegar ma juz TradingView.")
 
 // --- Alerty ---
 alertSessions = input.bool(true, "Alerty na open/close sesji", group = g_alert, tooltip = "Open i close kazdej wlaczonej sesji. Format: OLIK | USA OPEN 1530-2200 WAW | NAS100 (okno sesji w strefie wyswietlania).")
@@ -876,7 +876,7 @@ sbEu = f_sessBar(bT, bH, bL, bC, euS, euE, tzEU,   daysEU,   -1, "UTC")
 sbUs = f_sessBar(bT, bH, bL, bC, usS, usE, tzUSA,  daysUSA,  -1, "UTC")
 sbGp = f_sessBar(bT, bH, bL, bC, gpS, gpE, tzGPW,  daysGPW,  -1, "UTC")
 
-// --- Bilans sesji (pasek statusu): cena otwarcia i zamkniecia wystapienia sesji ---
+// --- Bilans sesji (panel): cena otwarcia i zamkniecia wystapienia sesji ---
 // Osobne zapytanie o open barow skladowych; silnik czasu powyzej zostaje bez zmian.
 ltO = request.security_lower_tf(syminfo.tickerid, ltfStr, open)
 bO  = ltfOk and array.size(ltO) == array.size(ltT) ? ltO : array.from(open)
@@ -1121,6 +1121,15 @@ f_sessEvents(onEu, alertSessions, sbEu, "EU",   tz, tzTag)
 f_sessEvents(onUs, alertSessions, sbUs, "USA",  tz, tzTag)
 f_sessEvents(onGp, alertSessions, sbGp, "GPW",  tz, tzTag)
 
+// Opis przebicia do tooltipa znacznika i panelu
+f_brkTip(BrkEvt _e) =>
+    string tip = (_e.kind == 1 ? "Sweep" : "Wybicie") + " · " + (_e.isHigh ? "High" : "Low") + " sesji " + _e.sessTxt + " · poziom " + f_px(_e.lvl) + (_e.kind == 1 ? " · knot " : " · zamknięcie ") + f_px(_e.x)
+    if _e.kind == 1 and _e.mins > 0
+        tip += " · potwierdzony po " + str.tostring(_e.mins) + " min"
+    if _e.kind == 2 and _e.afterTest
+        tip += " · " + str.tostring(_e.mins) + " min po teście"
+    tip
+
 // --- Znaczniki przebicia i slady przebitych poziomow (ostatnie mkKeepN przebic) ---
 // ✕ = sweep, ▲ / ▼ = wybicie, obok kod poziomu. Slad = przygaszona linia poziomu od
 // swiecy, ktora zrobila High/Low sesji, do swiecy znacznika: znacznik stoi zawsze na
@@ -1142,11 +1151,7 @@ if barstate.islast
                 if afterBreakIn == "Slad + znacznik"
                     array.push(g_brkLn, line.new(math.max(e.originBar, bar_index - 4999), e.lvl, e.bar, e.lvl, xloc = xloc.bar_index, color = color.new(e.col, 70), style = hlStyle, width = hlWidth))
                 sym = e.kind == 1 ? "✕" : e.isHigh ? "▲" : "▼"
-                tip = (e.kind == 1 ? "Sweep" : "Wybicie") + " · " + (e.isHigh ? "High" : "Low") + " sesji " + e.sessTxt + " · poziom " + f_px(e.lvl) + (e.kind == 1 ? " · knot " : " · zamknięcie ") + f_px(e.x)
-                if e.kind == 1 and e.mins > 0
-                    tip += " · potwierdzony po " + str.tostring(e.mins) + " min"
-                if e.kind == 2 and e.afterTest
-                    tip += " · " + str.tostring(e.mins) + " min po teście"
+                tip = f_brkTip(e)
                 int pos = -1
                 nM = array.size(mBar)
                 if nM > 0
@@ -1301,21 +1306,11 @@ f_sortDesc(array<float> _p) =>
                 array.set(ord, bi, tI)
     ord
 
-// Zasieg sesji do pelnego panelu: "wartosc (procent sredniej)" + kolor komorki
-f_rangeTxt(SessState _st) =>
-    na(_st.lastRange) ? "-" : str.tostring(_st.lastRange, format.mintick) + (na(_st.avgRange) or _st.avgRange == 0 ? "" : " (" + str.tostring(_st.lastRange / _st.avgRange * 100, "#") + "%)")
-
-f_rangeCol(SessState _st) =>
-    color c = na
-    if not na(_st.lastRange) and not na(_st.avgRange)
-        c := _st.lastRange > _st.avgRange ? color.new(color.green, 70) : _st.lastRange < _st.avgRange * 0.5 ? color.new(color.red, 70) : na
-    c
-
 var array<line>  g_lvlLines  = array.new<line>()
 var array<label> g_lvlLabels = array.new<label>()
 var array<line>  g_ribLines  = array.new<line>()    // odcinki wstazki sesji
 
-// Wyniki ostatniego bara dla paska statusu
+// Wyniki ostatniego bara dla panelu
 string nearUpCode = na
 float  nearUpP    = na
 string nearDnCode = na
@@ -1564,7 +1559,7 @@ if barstate.islast
         array.push(g_ribLines, line.new(ribRunX1, yRib, ribRunN > 1 ? ribRunX2 : time_close, yRib, xloc = xloc.bar_time, color = ribRunCol, width = 4))
 
 // =============================================================================
-// PASEK STATUSU / PELNY PANEL - aktualizacja na ostatnim barze
+// PANEL / PASEK STATUSU - aktualizacja na ostatnim barze
 // =============================================================================
 sNames  = array.from(lblAzja, lblEU, lblUSA, lblGPW)
 sShow   = array.from(shAz, shEu, shUs, shGp)
@@ -1617,28 +1612,23 @@ f_nextOpen(int _now) =>
                 idx := i
     [idx, ts]
 
+// Wiersz panelu: opis po lewej (szary), wartosc po prawej
+f_prow(table _t, int _r, string _lab, string _val, color _tc, color _bg, string _tip, string _sz) =>
+    table.cell(_t, 0, _r, _lab, text_color = color.gray, bgcolor = _bg, text_size = _sz, text_halign = text.align_left)
+    table.cell(_t, 1, _r, str.length(_val) > 20 ? str.substring(_val, 0, 20) : _val, text_color = _tc, bgcolor = _bg, text_size = _sz, text_halign = text.align_right, tooltip = _tip)
+    0
+
 var table sbar  = na
 var table panel = na
 if panelModeIn != "Brak" and barstate.islast
     int nowT = timenow
-    // --- najblizsze open / close kazdej sesji (tooltip i pelny panel) ---
-    string nextName  = "-"
-    float  nextDelta = na
-    string nextTip   = ""
+    // --- najblizsze open / close kazdej sesji (tooltip) ---
+    string nextTip = ""
     for i = 0 to 3
         if array.get(sShow, i)
             oTs = f_nextTs(nowT, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
             cTs = f_sessEndTs(nowT, i)
-            dO = (oTs - nowT) / 60000.0
-            dC = (cTs - nowT) / 60000.0
-            if not na(oTs) and (na(nextDelta) or dO < nextDelta)
-                nextDelta := dO
-                nextName  := array.get(sNames, i) + " open"
-            if not na(cTs) and (na(nextDelta) or dC < nextDelta)
-                nextDelta := dC
-                nextName  := array.get(sNames, i) + " close"
             nextTip := nextTip + array.get(sNames, i) + ": open " + (na(oTs) ? "-" : str.format_time(oTs, "dd.MM HH:mm", tz)) + ", close " + (na(cTs) ? "-" : str.format_time(cTs, "dd.MM HH:mm", tz)) + "\n"
-    string nextTxt = na(nextDelta) ? "-" : nextName + " za " + f_dur(nextDelta)
     nextTip := nextTip + "Godziny w strefie: " + tz
 
     // --- ktora sesja trwa TERAZ (wg zegara) i kiedy sie konczy ---
@@ -1647,6 +1637,7 @@ if panelModeIn != "Brak" and barstate.islast
     actEu = int(actMask / 2) % 2 == 1
     actUs = int(actMask / 4) % 2 == 1
     actGp = int(actMask / 8) % 2 == 1
+    actOn = array.from(actAz, actEu, actUs, actGp)
     string actTxt = ""
     if actAz
         actTxt := lblAzja
@@ -1661,12 +1652,14 @@ if panelModeIn != "Brak" and barstate.islast
     // Bez sesji: "poza sesja", a gdy ostatnia swieca jest starsza niz 2 interwaly -
     // "rynek zamkniety".
     bool   mktClosed = actMask == 0 and nowT - time > 2 * tfSec * 1000
-    string sessTxt   = mktClosed ? "rynek zamkniety" : "poza sesja"
+    string sessTxt   = mktClosed ? "rynek zamknięty" : "poza sesją"     // pasek
+    string sessPan   = sessTxt                                          // panel
+    bool   sessAct   = actMask != 0
     if actMask != 0
-        durTxt = na(actEnd) ? "" : " " + f_dur(math.ceil((actEnd - nowT) / 60000.0))
+        durRaw = na(actEnd) ? "" : f_dur(math.ceil((actEnd - nowT) / 60000.0))
+        durTxt = durRaw == "" ? "" : " " + durRaw
         sessTxt := (str.length(actTxt) + str.length(durTxt) > 16 ? str.substring(actTxt, 0, 16 - str.length(durTxt)) : actTxt) + durTxt
-    if actTxt == ""
-        actTxt := "-"
+        sessPan := actTxt + (durRaw == "" ? "" : " · " + durRaw)
 
     // --- bilans dzisiejszych sesji: zmiana ceny open -> close (albo do teraz) ---
     // "Dzis" = dzien ostatniej swiecy wykresu; sesja nalezy do dnia, w ktorym sie konczy.
@@ -1708,69 +1701,80 @@ if panelModeIn != "Brak" and barstate.islast
     float pctWO = na(wOpen) or wOpen == 0 ? na : (close - wOpen) / wOpen * 100
     color upCol = #26A69A
     color dnCol = #EF5350
+    string doTip = "Zmiana wzgledem otwarcia dnia (DO): " + (na(dOpen) ? "-" : str.tostring(dOpen, format.mintick))
+    string woTip = "Zmiana wzgledem otwarcia tygodnia (WO): " + (na(wOpen) ? "-" : str.tostring(wOpen, format.mintick))
     // --- ADR ---
     bool   adrOn  = adrPctShow and lvlDay
     string adrTxt = na(pctADR) ? "ADR -" : "ADR " + str.tostring(pctADR, "#") + "%"
     string adrTip = "ADR(" + str.tostring(adrLen) + ") = " + (na(adr) ? "-" : str.tostring(adr, format.mintick)) + "\nZasieg dzisiejszego dnia = " + (na(todayRange) ? "-" : str.tostring(todayRange, format.mintick)) + "\nDoba wg dziennego bara feedu" + (isEquity ? " (baza: " + dailyBaseIn + ")." : ".")
 
-    // Wiersze paska: tekst, kolor tekstu, tlo, tooltip kazdej komorki
-    r1T = array.new<string>()
-    r1C = array.new<color>()
-    r1B = array.new<color>()
-    r1P = array.new<string>()
-    r2T = array.new<string>()
-    r2C = array.new<color>()
-    r2B = array.new<color>()
-    r2P = array.new<string>()
-    r3T = array.new<string>()
-    r3C = array.new<color>()
-    r3B = array.new<color>()
-    r3P = array.new<string>()
+    // --- "Nastepna": tylko OTWARCIE sesji ---
+    [nxI, nxTs] = f_nextOpen(nowT)
+    string nxTxt = "-"      // pasek
+    string nxPan = "-"      // panel
+    if nxI >= 0
+        nxMin = (nxTs - nowT) / 60000.0
+        nxDay = f_dowPl(dayofweek(nxTs, tz)) + " " + str.format_time(nxTs, "HH:mm", tz)
+        nxTxt := "→ " + array.get(sNames, nxI) + " " + (nxMin <= 1440 ? f_dur(math.ceil(nxMin)) : nxDay)
+        nxPan := array.get(sNames, nxI) + " " + (nxMin <= 1440 ? str.format_time(nxTs, "HH:mm", tz) + " · " + f_dur(math.ceil(nxMin)) : nxDay)
+    // --- "Zasieg sesji": sesja trwajaca (najpozniej otwarta), a gdy zadna nie trwa -
+    //     ostatnio zakonczona; procent sredniej z N sesji ---
+    int  rgI    = -1
+    bool rgLive = false
+    int  rgOrd  = na
+    if intraday
+        for i = 0 to 3
+            if array.get(sShow, i)
+                stI = array.get(sStates, i)
+                if not na(stI.lastRange)
+                    lvNow = stI.live and (na(stI.pe) or nowT < stI.pe)
+                    oI    = lvNow ? nz(stI.sid) : nz(stI.pe, nz(stI.sid))
+                    if rgI < 0 or (lvNow and not rgLive) or (lvNow == rgLive and oI > rgOrd)
+                        rgI    := i
+                        rgLive := lvNow
+                        rgOrd  := oI
+    float rgPct = na
+    if rgI >= 0
+        stR = array.get(sStates, rgI)
+        rgPct := not na(stR.avgRange) and stR.avgRange > 0 ? stR.lastRange / stR.avgRange * 100 : na
+    string rgTxt = rgI < 0 ? "zasieg -" : array.get(sNames, rgI) + " " + (na(rgPct) ? "-" : str.tostring(rgPct, "#") + "%")
+    color  rgTc  = na(rgPct) ? color.gray : rgPct < 50 ? color.new(dnCol, 35) : rgPct <= 100 ? color.white : upCol
+    // --- "Poziom nad" / "Poziom pod": kod i odleglosc w ADR ---
+    bool   adrOk2 = not na(adr) and adr > 0
+    float  upDist = adrOk2 and not na(nearUpP) ? (nearUpP - close) / adr : na
+    float  dnDist = adrOk2 and not na(nearDnP) ? (close - nearDnP) / adr : na
+    string upVal  = na(nearUpP) ? "-" : adrOk2 ? f_num(upDist, "0.00") : str.tostring(nearUpP, format.mintick)
+    string dnVal  = na(nearDnP) ? "-" : adrOk2 ? f_num(dnDist, "0.00") : str.tostring(nearDnP, format.mintick)
+    string upTxt  = na(nearUpP) ? "↑ -" : "↑ " + nearUpCode + " " + upVal
+    string dnTxt  = na(nearDnP) ? "↓ -" : "↓ " + nearDnCode + " " + dnVal
+    color  upTc   = na(nearUpP) ? color.gray : not na(upDist) and upDist <= 0.10 ? accentCol : color.white
+    color  dnTc   = na(nearDnP) ? color.gray : not na(dnDist) and dnDist <= 0.10 ? accentCol : color.white
+    string lvlFull = "Najblizszy poziom nad i pod cena (odleglosc w ADR).\nWszystkie wlaczone poziomy:\n" + lvlTip
+    color  cellBg  = color.new(panelBgCol, panelBgTrans)
+    // Odstep od krawedzi (opcja, dla aplikacji mobilnej): pusty przezroczysty wiersz nad
+    // tabela (pozycje gorne) albo pod nia (pozycje dolne). Z odstepem tabela nie ma
+    // wspolnego tla ani ramki, tlo dostaje kazda komorka osobno.
+    bool padOn = barTopPad > 0
 
-    if panelModeIn == "Pasek statusu"
+    if panelModeIn == "Pasek"
+        // Wiersze paska: tekst, kolor tekstu, tlo, tooltip kazdej komorki
+        r1T = array.new<string>()
+        r1C = array.new<color>()
+        r1B = array.new<color>()
+        r1P = array.new<string>()
+        r2T = array.new<string>()
+        r2C = array.new<color>()
+        r2B = array.new<color>()
+        r2P = array.new<string>()
+        r3T = array.new<string>()
+        r3C = array.new<color>()
+        r3B = array.new<color>()
+        r3P = array.new<string>()
         bool two = barLayoutIn == "2 wiersze"
-        // --- komorka "Nastepne": tylko OTWARCIE sesji ---
-        [nxI, nxTs] = f_nextOpen(nowT)
-        string nxTxt = "-"
-        if nxI >= 0
-            nxMin = (nxTs - nowT) / 60000.0
-            nxTxt := "→ " + array.get(sNames, nxI) + " " + (nxMin <= 1440 ? f_dur(math.ceil(nxMin)) : f_dowPl(dayofweek(nxTs, tz)) + " " + str.format_time(nxTs, "HH:mm", tz))
-        // --- komorka "Zasieg sesji": sesja trwajaca (najpozniej otwarta), a gdy zadna
-        //     nie trwa - ostatnio zakonczona; procent sredniej z N sesji ---
-        int  rgI    = -1
-        bool rgLive = false
-        int  rgKey  = na
-        if intraday
-            for i = 0 to 3
-                if array.get(sShow, i)
-                    stI = array.get(sStates, i)
-                    if not na(stI.lastRange)
-                        lvNow = stI.live and (na(stI.pe) or nowT < stI.pe)
-                        kI    = lvNow ? nz(stI.sid) : nz(stI.pe, nz(stI.sid))
-                        if rgI < 0 or (lvNow and not rgLive) or (lvNow == rgLive and kI > rgKey)
-                            rgI    := i
-                            rgLive := lvNow
-                            rgKey  := kI
-        float rgPct = na
-        if rgI >= 0
-            stR = array.get(sStates, rgI)
-            rgPct := not na(stR.avgRange) and stR.avgRange > 0 ? stR.lastRange / stR.avgRange * 100 : na
-        string rgTxt = rgI < 0 ? "zasieg -" : array.get(sNames, rgI) + " " + (na(rgPct) ? "-" : str.tostring(rgPct, "#") + "%")
-        color  rgTc  = na(rgPct) ? color.gray : rgPct < 50 ? color.new(dnCol, 35) : rgPct <= 100 ? color.white : upCol
-        // --- komorki "Poziom nad" / "Poziom pod": kod i odleglosc w ADR ---
-        bool   adrOk2 = not na(adr) and adr > 0
-        float  upDist = adrOk2 and not na(nearUpP) ? (nearUpP - close) / adr : na
-        float  dnDist = adrOk2 and not na(nearDnP) ? (close - nearDnP) / adr : na
-        string upTxt  = na(nearUpP) ? "↑ -" : "↑ " + nearUpCode + " " + (adrOk2 ? f_num(upDist, "0.00") : str.tostring(nearUpP, format.mintick))
-        string dnTxt  = na(nearDnP) ? "↓ -" : "↓ " + nearDnCode + " " + (adrOk2 ? f_num(dnDist, "0.00") : str.tostring(nearDnP, format.mintick))
-        color  upTc   = na(nearUpP) ? color.gray : not na(upDist) and upDist <= 0.10 ? accentCol : color.white
-        color  dnTc   = na(nearDnP) ? color.gray : not na(dnDist) and dnDist <= 0.10 ? accentCol : color.white
-        string lvlFull = "Najblizszy poziom nad i pod cena (odleglosc w ADR).\nWszystkie wlaczone poziomy:\n" + lvlTip
         string clockTip = "Czas w strefie " + tz
-
-        // --- wiersz 1: sesja, nastepne otwarcie, kluczowa godzina ---
+        // --- wiersz 1: sesja, nastepne otwarcie ---
         if barSess
-            f_addCell(r1T, r1C, r1B, r1P, sessTxt, actMask != 0 ? actCol : color.gray, actMask != 0 ? color.new(actCol, 85) : color(na), sessTip)
+            f_addCell(r1T, r1C, r1B, r1P, sessTxt, sessAct ? actCol : color.gray, sessAct ? color.new(actCol, 85) : color(na), sessTip)
         if barClock and not two
             f_addCell(r1T, r1C, r1B, r1P, nowStr, color.white, color(na), clockTip)
         if barNext
@@ -1781,9 +1785,9 @@ if panelModeIn != "Brak" and barstate.islast
         if two and barRange and intraday
             f_addCell(r2T, r2C, r2B, r2P, rgTxt, rgTc, color(na), sessTip)
         if showSentiment and lvlDay
-            f_addCell(r2T, r2C, r2B, r2P, na(pctDO) ? "D -" : "D " + f_pct(pctDO), na(pctDO) ? color.gray : pctDO >= 0 ? upCol : dnCol, color(na), "Zmiana wzgledem otwarcia dnia (DO): " + (na(dOpen) ? "-" : str.tostring(dOpen, format.mintick)))
+            f_addCell(r2T, r2C, r2B, r2P, na(pctDO) ? "D -" : "D " + f_pct(pctDO), na(pctDO) ? color.gray : pctDO >= 0 ? upCol : dnCol, color(na), doTip)
         if showSentiment
-            f_addCell(r2T, r2C, r2B, r2P, na(pctWO) ? "W -" : "W " + f_pct(pctWO), na(pctWO) ? color.gray : pctWO >= 0 ? upCol : dnCol, color(na), "Zmiana wzgledem otwarcia tygodnia (WO): " + (na(wOpen) ? "-" : str.tostring(wOpen, format.mintick)))
+            f_addCell(r2T, r2C, r2B, r2P, na(pctWO) ? "W -" : "W " + f_pct(pctWO), na(pctWO) ? color.gray : pctWO >= 0 ? upCol : dnCol, color(na), woTip)
         if two and barLevels
             f_addCell(r2T, r2C, r2B, r2P, upTxt, upTc, color(na), lvlFull)
             f_addCell(r2T, r2C, r2B, r2P, dnTxt, dnTc, color(na), lvlFull)
@@ -1797,13 +1801,8 @@ if panelModeIn != "Brak" and barstate.islast
         // --- rysowanie: tabela 6 kolumn (+1 na zegar); ramki 1 px, bez dodatkowych odstepow ---
         if not na(sbar)
             table.delete(sbar)
-        // Odstep od krawedzi (opcja, dla aplikacji mobilnej): pusty przezroczysty wiersz nad
-        // paskiem (pozycje gorne) albo pod nim (pozycje dolne). Z odstepem tabela nie ma
-        // wspolnego tla ani ramki, tlo dostaje kazda komorka osobno.
-        bool  padOn  = barTopPad > 0
-        bool  padBot = str.startswith(barPos, "bottom")
-        int   ro     = padOn and not padBot ? 1 : 0
-        color cellBg = color.new(panelBgCol, panelBgTrans)
+        bool padBot = str.startswith(barPos, "bottom")
+        int  ro     = padOn and not padBot ? 1 : 0
         sbar := table.new(f_pos(barPos), 7, 4, bgcolor = padOn ? color(na) : cellBg, frame_color = color.new(accentCol, 60), frame_width = padOn ? 0 : 1, border_color = color.new(color.gray, 75), border_width = 1)
         if padOn
             table.cell(sbar, 0, padBot ? 3 : 0, "", bgcolor = color.new(color.black, 100), height = barTopPad)
@@ -1831,7 +1830,7 @@ if panelModeIn != "Brak" and barstate.islast
                     if c1 > c0
                         table.merge_cells(sbar, c0, ro + 2, c1, ro + 2)
         else
-            // jeden wiersz: sesja, (zegar), nastepne, godzina, ADR, dzien, tydzien - najwyzej 6
+            // jeden wiersz: sesja, (zegar), nastepne, ADR, dzien, tydzien - najwyzej 6
             array.concat(r1T, r2T)
             array.concat(r1C, r2C)
             array.concat(r1B, r2B)
@@ -1841,38 +1840,61 @@ if panelModeIn != "Brak" and barstate.islast
                 for i = 0 to nA - 1
                     table.cell(sbar, i, ro, f_fit(array.get(r1T, i)), text_color = array.get(r1C, i), bgcolor = na(array.get(r1B, i)) ? cellBg : array.get(r1B, i), text_size = panelTxtSize, tooltip = array.get(r1P, i))
 
-    if panelModeIn == "Pelny panel"
-        // Tabela w ukladzie z v12; tryb kompaktowy pomija trzy wiersze zasiegu sesji
-        int rowsN = panelCompact ? 7 : 10
-        if na(panel)
-            panel := table.new(f_pos(panelPos), 2, rowsN, bgcolor = color.new(panelBgCol, panelBgTrans), frame_color = color.new(accentCol, 50), frame_width = 1, border_color = color.new(color.gray, 70), border_width = 1)
-        table.cell(panel, 0, 0, intraday ? "OLIK · SESSION MAP" : "OLIK · SESSION MAP (HTF: poziomy)", text_color = accentCol, text_size = panelTxtSize, bgcolor = color.new(accentCol, 85), text_halign = text.align_center)
-        table.merge_cells(panel, 0, 0, 1, 0)
-        table.cell(panel, 0, 1, "Aktywna", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, 1, actTxt, text_color = actCol, text_size = panelTxtSize, text_halign = text.align_right, tooltip = sessTip)
-        table.cell(panel, 0, 2, "Czas " + tzTag, text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, 2, nowStr, text_color = color.white, text_size = panelTxtSize, text_halign = text.align_right)
-        table.cell(panel, 0, 3, "Nastepne", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, 3, nextTxt, text_color = accentCol, text_size = panelTxtSize, text_halign = text.align_right, tooltip = nextTip)
-        string sentTxt = not showSentiment ? "-" : (na(pctDO) ? "" : "DO " + f_pct(pctDO)) + (na(pctWO) ? "" : "  WO " + f_pct(pctWO))
-        table.cell(panel, 0, 4, "Sentyment", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, 4, sentTxt == "" ? "-" : sentTxt, text_color = not showSentiment or na(pctDO) ? color.white : pctDO >= 0 ? upCol : dnCol, text_size = panelTxtSize, text_halign = text.align_right)
-        if not panelCompact
-            // na interwale HTF zamiast zasiegu sesji: zasieg poprzedniego dnia / tygodnia / miesiaca
-            string pdRangeTxt = na(pdh) or na(pdl) ? "-" : str.tostring(pdh - pdl, format.mintick)
-            string pwRangeTxt = na(pwh) or na(pwl) ? "-" : str.tostring(pwh - pwl, format.mintick)
-            string pmRangeTxt = na(pmh) or na(pml) ? "-" : str.tostring(pmh - pml, format.mintick)
-            // pierwszy wiersz pokazuje GPW, gdy Azja jest wylaczona, a GPW wlaczone
-            bool useGpw = not shAz and shGp
-            table.cell(panel, 0, 5, intraday ? (useGpw ? lblGPW : lblAzja) + " range" : "Prev day range", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-            table.cell(panel, 1, 5, intraday ? (useGpw ? f_rangeTxt(stGp) : f_rangeTxt(stAz)) : pdRangeTxt, text_color = color.white, text_size = panelTxtSize, bgcolor = intraday ? (useGpw ? f_rangeCol(stGp) : f_rangeCol(stAz)) : na, text_halign = text.align_right)
-            table.cell(panel, 0, 6, intraday ? lblEU + " range" : "Prev week range", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-            table.cell(panel, 1, 6, intraday ? f_rangeTxt(stEu) : pwRangeTxt, text_color = color.white, text_size = panelTxtSize, bgcolor = intraday ? f_rangeCol(stEu) : na, text_halign = text.align_right)
-            table.cell(panel, 0, 7, intraday ? lblUSA + " range" : "Prev month range", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-            table.cell(panel, 1, 7, intraday ? f_rangeTxt(stUs) : pmRangeTxt, text_color = color.white, text_size = panelTxtSize, bgcolor = intraday ? f_rangeCol(stUs) : na, text_halign = text.align_right)
-        int rAdr  = panelCompact ? 5 : 8
-        int rAdrP = panelCompact ? 6 : 9
-        table.cell(panel, 0, rAdr, "ADR(" + str.tostring(adrLen) + ")", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, rAdr, na(adr) ? "-" : str.tostring(adr, format.mintick), text_color = color.white, text_size = panelTxtSize, text_halign = text.align_right)
-        table.cell(panel, 0, rAdrP, "ADR zuzyte", text_color = color.gray, text_size = panelTxtSize, text_halign = text.align_left)
-        table.cell(panel, 1, rAdrP, (not adrOn or na(pctADR)) ? "-" : str.tostring(pctADR, "#.#") + "%", text_color = color.white, text_size = panelTxtSize, text_halign = text.align_right, tooltip = adrTip)
+    if panelModeIn == "Panel"
+        // Pionowy, waski panel: 2 kolumny (opis, wartosc), tworzony od nowa na ostatnim barze.
+        // Wiersze z wylaczonym przelacznikiem nie zajmuja miejsca.
+        if not na(panel)
+            table.delete(panel)
+        bool pBot = str.startswith(panelPos, "bottom")
+        panel := table.new(f_pos(panelPos), 2, 20, bgcolor = padOn ? color(na) : cellBg, frame_color = color.new(accentCol, 60), frame_width = padOn ? 0 : 1, border_color = color.new(color.gray, 80), border_width = 1)
+        if padOn
+            table.cell(panel, 0, pBot ? 19 : 0, "", bgcolor = color.new(color.black, 100), height = barTopPad)
+            table.merge_cells(panel, 0, pBot ? 19 : 0, 1, pBot ? 19 : 0)
+        int r = padOn and not pBot ? 1 : 0
+        table.cell(panel, 0, r, intraday ? "OLIK Session Map" : "OLIK Session Map · HTF", text_color = accentCol, bgcolor = color.new(accentCol, 85), text_size = panelTxtSize, text_halign = text.align_center)
+        table.merge_cells(panel, 0, r, 1, r)
+        r += 1
+        if barSess
+            f_prow(panel, r, "Sesja", sessPan, sessAct ? actCol : color.gray, sessAct ? color.new(actCol, 85) : cellBg, sessTip, panelTxtSize)
+            r += 1
+        if barNext
+            f_prow(panel, r, "Następna", nxPan, nxI >= 0 ? accentCol : color.gray, cellBg, nextTip, panelTxtSize)
+            r += 1
+        if adrOn
+            f_prow(panel, r, "ADR", na(pctADR) ? "-" : str.tostring(pctADR, "#") + "%", f_adrCol(f_adrCode(pctADR)), cellBg, adrTip, panelTxtSize)
+            r += 1
+        if barRange and intraday
+            f_prow(panel, r, rgI < 0 ? "Zasięg" : "Zasięg " + array.get(sNames, rgI), na(rgPct) ? "-" : str.tostring(rgPct, "#") + "% śr.", rgTc, cellBg, sessTip, panelTxtSize)
+            r += 1
+        if showSentiment and lvlDay
+            f_prow(panel, r, "Dzień", na(pctDO) ? "-" : f_pct(pctDO), na(pctDO) ? color.gray : pctDO >= 0 ? upCol : dnCol, cellBg, doTip, panelTxtSize)
+            r += 1
+        if showSentiment
+            f_prow(panel, r, "Tydzień", na(pctWO) ? "-" : f_pct(pctWO), na(pctWO) ? color.gray : pctWO >= 0 ? upCol : dnCol, cellBg, woTip, panelTxtSize)
+            r += 1
+        if barLevels
+            f_prow(panel, r, "Nad ceną", na(nearUpP) ? "-" : nearUpCode + " · " + upVal + (adrOk2 ? " ADR" : ""), upTc, cellBg, lvlFull, panelTxtSize)
+            r += 1
+            f_prow(panel, r, "Pod ceną", na(nearDnP) ? "-" : nearDnCode + " · " + dnVal + (adrOk2 ? " ADR" : ""), dnTc, cellBg, lvlFull, panelTxtSize)
+            r += 1
+        if panelLast and intraday
+            nBe = array.size(g_brk)
+            string lastTxt = "-"
+            string lastTip = "Ostatnie przebicie High/Low zamkniętej sesji."
+            color  lastCol = color.gray
+            if nBe > 0
+                eL = array.get(g_brk, nBe - 1)
+                lastTxt := (eL.kind == 1 ? "✕ " : eL.isHigh ? "▲ " : "▼ ") + eL.code + " · " + (eL.t >= dayStartLast ? "" : f_dowPl(dayofweek(eL.t, tz)) + " ") + str.format_time(eL.t, "HH:mm", tz)
+                lastTip := f_brkTip(eL)
+                lastCol := eL.col
+            f_prow(panel, r, "Ostatnie", lastTxt, lastCol, cellBg, lastTip, panelTxtSize)
+            r += 1
+        if barRow3 and intraday
+            table.cell(panel, 0, r, "Bilans sesji (open → close)", text_color = color.gray, bgcolor = cellBg, text_size = panelTxtSize, text_halign = text.align_center, tooltip = "Zmiana ceny od otwarcia do zamknięcia każdej z dzisiejszych sesji (albo do teraz, gdy sesja trwa).")
+            table.merge_cells(panel, 0, r, 1, r)
+            r += 1
+            for i = 0 to 3
+                if array.get(sShow, i)
+                    bvP = array.get(balPct, i)
+                    f_prow(panel, r, array.get(sNames, i), na(bvP) ? "-" : f_pct(bvP) + (array.get(actOn, i) ? " (trwa)" : ""), na(bvP) ? color.gray : bvP >= 0 ? upCol : dnCol, cellBg, sessTip, panelTxtSize)
+                    r += 1
