@@ -42,6 +42,12 @@
 // INTERWALY. Sesje sa rysowane do interwalu z inputa "Sesje rysuj do interwalu"
 // (default 1H). Powyzej wskaznik pokazuje same poziomy i panel (tryb HTF).
 //
+// HANDEL 23/5 (akcje USA). Od 6.12.2026 akcje USA sa notowane takze w sesji nocnej
+// 21:00-04:00 czasu Nowego Jorku (niedziela-czwartek). TradingView pokazuje ja przy
+// sesji wykresu "24h" (Ustawienia wykresu -> Symbol -> Sesja). Wstazka dostaje wtedy
+// odcinki "noc", "pre" i "post", a panel pokazuje trwajaca faze. Sesja regularna
+// 09:30-16:00 i jej High/Low sa bez zmian.
+//
 // POZIOMY DZIENNE pochodza z dziennego bara feedu. Dla FX (OANDA i podobne) doba
 // feedu zaczyna sie o 17:00 czasu Nowego Jorku, a nie o polnocy. Dla akcji i ETF
 // mozna wybrac sesje regularna (RTH) albo sesje wykresu.
@@ -645,7 +651,7 @@ g_alert = "Alerty"
 // =============================================================================
 
 // --- Widok ---
-presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, panel. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), Cash close USA. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO, Opening Range i fazy rozszerzone USA. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
+presetIn       = input.string("Standard", "Preset widoku", options = ["Minimal", "Standard", "Pelny", "Wlasny"], group = g_view, tooltip = "Ile warstw jest na wykresie. Minimal: wstazka sesji, High/Low ostatniej zamknietej sesji kazdego typu, PDH/PDL, panel. Standard: dodatkowo High/Low trwajacej sesji, DO, WO, PWH/PWL i PMH/PML (z filtrem bliskosci), Cash close USA, fazy rozszerzone USA na akcjach. Pelny: wszystko, takze obrysy sesji, PDC, ADR+/ADR-, MO/YO i Opening Range. Wlasny: o wszystkim decyduja wylacznie przelaczniki ponizej. W kazdym presecie element pojawia sie tylko wtedy, gdy jego wlasny przelacznik jest wlaczony.")
 tz             = input.string("Europe/Warsaw", "Strefa wyswietlania", options = ["Europe/Warsaw", "Europe/Berlin", "Europe/London", "Europe/Paris", "Europe/Zurich", "Europe/Madrid", "Europe/Athens", "Europe/Moscow", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Kolkata", "Asia/Dubai", "Australia/Sydney", "Pacific/Auckland", "UTC"], group = g_view, tooltip = "Sluzy WYLACZNIE do pokazywania godzin w panelu, na znacznikach i w alertach. Godziny sesji sa liczone w strefach gield (grupa Sesje), wiec zmiany czasu rozliczaja sie same.")
 maxSessTfIn    = input.string("1h", "Sesje rysuj do interwalu", options = ["5m", "15m", "30m", "1h", "2h", "4h"], group = g_view, tooltip = "Powyzej tego interwalu sesje NIE sa rysowane - jedna swieca obejmowalaby kilka sesji. Na H4/D1/W1/M1 wskaznik pokazuje same poziomy i panel (tryb HTF). High/Low sesji jest identyczny na M5-H1; powyzej H1 granice sesji przestaja pasowac do swiec.")
 autoHideLevels = input.bool(true, "Auto-ukrywanie poziomow wg interwalu", group = g_view, tooltip = "Na W1/M1 chowa poziomy dzienne (PDH/PDL/PDC/DO/ADR), na M1 dodatkowo tygodniowe (WO/PWH/PWL). Poziomy miesieczne i roczne zostaja. OFF = pokazuj wszystko, co wlaczone.")
@@ -730,7 +736,7 @@ maxLvlLines   = input.int(10, "Maks. linii poziomow (Minimal / Standard)", minva
 maxLvlLabels  = input.int(8, "Maks. etykiet poziomow (Minimal / Standard)", minval = 1, maxval = 40, group = g_lvl)
 
 // --- Poziomy referencyjne ---
-dailyBaseIn  = input.string("Sesja regularna (RTH)", "Baza poziomow dziennych", options = ["Sesja regularna (RTH)", "Sesja wykresu"], group = g_ref, tooltip = "Dziala TYLKO dla akcji i funduszy (ETF): poziomy dzienne (PDH/PDL/PDC, DO, ADR) sa wtedy liczone z sesji regularnej, bez pre- i post-marketu. Dla FX, CFD, crypto i kontraktow zawsze uzywana jest sesja wykresu, niezaleznie od tego ustawienia.")
+dailyBaseIn  = input.string("Sesja regularna (RTH)", "Baza poziomow referencyjnych (akcje)", options = ["Sesja regularna (RTH)", "Sesja wykresu"], group = g_ref, tooltip = "Dziala TYLKO dla akcji i funduszy (ETF): poziomy dzienne (PDH/PDL/PDC, DO, ADR), tygodniowe (WO, PWH/PWL), miesieczne (PMH/PML, MO) i YO sa wtedy liczone z sesji regularnej, bez sesji nocnej, pre- i post-marketu. Dla FX, CFD, crypto i kontraktow zawsze uzywana jest sesja wykresu, niezaleznie od tego ustawienia.")
 showPDH      = input.bool(true, "PDH (prev day high)", group = g_ref)
 showPDL      = input.bool(true, "PDL (prev day low)", group = g_ref)
 showDO       = input.bool(true, "DO (day open)", group = g_ref, tooltip = "Otwarcie dnia z dziennego bara feedu. Dla FX (OANDA i podobne) doba feedu zaczyna sie o 17:00 czasu Nowego Jorku (23:00 czasu warszawskiego zima), a nie o polnocy. Od presetu Standard.")
@@ -757,9 +763,9 @@ orLen     = input.int(30, "Dlugosc (min)", options = [15, 30, 60], group = g_or)
 orCol     = input.color(#FFAB00, "Kolor boxa", group = g_or)
 orKeepN   = input.int(3, "Ile boxow OR trzymac", minval = 1, maxval = 30, group = g_or)
 
-// --- USA: fazy rozszerzone (preset Pelny, tylko akcje i ETF-y USA) ---
-extShow    = input.bool(true, "USA: fazy rozszerzone na wstazce", group = g_ext, tooltip = "Dodatkowe segmenty wstazki dla handlu poza sesja regularna: nocna, pre-market, post-market. Dziala tylko w presecie Pelny (albo Wlasny) i tylko na akcjach i ETF-ach USA, na interwalach z sesjami. Okna sa liczone wprost w czasie Nowego Jorku, niezaleznie od tego, jak TradingView nazywa te sesje.")
-extNightIn = input.session("2100-0400", "Nocna (czas Nowego Jorku)", group = g_ext, tooltip = "Sesja nocna zaczyna sie wieczorem od niedzieli do czwartku i konczy nastepnego dnia rano.")
+// --- USA: fazy rozszerzone (od presetu Standard, tylko akcje i ETF-y USA) ---
+extShow    = input.bool(true, "USA: fazy rozszerzone na wstazce", group = g_ext, tooltip = "Dodatkowe segmenty wstazki dla handlu poza sesja regularna: nocna, pre-market, post-market. Od presetu Standard, tylko na akcjach i ETF-ach USA, na interwalach z sesjami. Segmenty pojawiaja sie tylko wtedy, gdy wykres ma te swiece: ustaw sesje wykresu na rozszerzona albo 24h (Ustawienia wykresu -> Symbol -> Sesja). Okna sa liczone wprost w czasie Nowego Jorku, niezaleznie od tego, jak TradingView nazywa te sesje.")
+extNightIn = input.session("2100-0400", "Nocna (czas Nowego Jorku)", group = g_ext, tooltip = "Sesja nocna (handel 23/5) zaczyna sie wieczorem od niedzieli do czwartku i konczy nastepnego dnia rano. Nasdaq konczy noc o 03:55, NYSE Arca o 04:00 czasu Nowego Jorku.")
 extPreIn   = input.session("0400-0930", "Pre-market (czas Nowego Jorku)", group = g_ext)
 extPostIn  = input.session("1600-2000", "Post-market (czas Nowego Jorku)", group = g_ext)
 colNight   = input.color(color.new(#00C853, 78), "Kolor: nocna", group = g_ext)
@@ -1045,18 +1051,21 @@ tickerD  = isEquity and dailyBaseIn == "Sesja regularna (RTH)" ? ticker.modify(s
 pdh = request.security(tickerD, "D", high[1],  lookahead = barmerge.lookahead_on)
 pdl = request.security(tickerD, "D", low[1],   lookahead = barmerge.lookahead_on)
 pdc = request.security(tickerD, "D", close[1], lookahead = barmerge.lookahead_on)
+// Poziomy tygodniowe, miesieczne i roczne takze z tickerD: na akcjach z sesja wykresu
+// 24h tydzien nie zaczyna sie wtedy w niedziele o 21:00 czasu Nowego Jorku. Dla FX,
+// CFD, crypto i kontraktow tickerD to po prostu symbol wykresu.
 // Otwarcia BIEZACEGO okresu. Musi byc lookahead_on: przy lookahead_off wyzszy
 // interwal oddaje ostatni ZAMKNIETY bar, czyli "Day open" pokazywalby otwarcie
 // WCZORAJSZEGO dnia. Open biezacego okresu jest znany juz na jego starcie, wiec
 // lookahead_on nie zaglada w przyszlosc.
-wOpen = request.security(syminfo.tickerid, "W", open, lookahead = barmerge.lookahead_on)
+wOpen = request.security(tickerD, "W", open, lookahead = barmerge.lookahead_on)
 dOpen = request.security(tickerD, "D", open, lookahead = barmerge.lookahead_on)
-pwh   = request.security(syminfo.tickerid, "W",   high[1], lookahead = barmerge.lookahead_on)
-pwl   = request.security(syminfo.tickerid, "W",   low[1],  lookahead = barmerge.lookahead_on)
-pmh   = request.security(syminfo.tickerid, "M",   high[1], lookahead = barmerge.lookahead_on)
-pml   = request.security(syminfo.tickerid, "M",   low[1],  lookahead = barmerge.lookahead_on)
-mOpen = request.security(syminfo.tickerid, "M",   open,    lookahead = barmerge.lookahead_on)
-yOpen = request.security(syminfo.tickerid, "12M", open,    lookahead = barmerge.lookahead_on)
+pwh   = request.security(tickerD, "W",   high[1], lookahead = barmerge.lookahead_on)
+pwl   = request.security(tickerD, "W",   low[1],  lookahead = barmerge.lookahead_on)
+pmh   = request.security(tickerD, "M",   high[1], lookahead = barmerge.lookahead_on)
+pml   = request.security(tickerD, "M",   low[1],  lookahead = barmerge.lookahead_on)
+mOpen = request.security(tickerD, "M",   open,    lookahead = barmerge.lookahead_on)
+yOpen = request.security(tickerD, "12M", open,    lookahead = barmerge.lookahead_on)
 // ADR(N) - srednia z N ZAMKNIETYCH dni (high-low); [1] wyklucza dzien biezacy
 adr   = request.security(tickerD, "D", ta.sma(high - low, adrLen)[1], lookahead = barmerge.lookahead_on)
 // Zasieg BIEZACEGO dnia (do procentu zuzytego ADR), czytany tylko na ostatnim barze
@@ -1207,7 +1216,7 @@ sbOr = orSessSel == "Azja" ? sbAz : orSessSel == "EU" ? sbEu : sbUs
 // =============================================================================
 // Fazy rozszerzone USA: tylko akcje i ETF-y USA, liczone w czasie Nowego Jorku
 isUsEquity = isEquity and syminfo.timezone == nyTz
-extOn   = ribbonOn and extShow and t2 and isUsEquity
+extOn   = ribbonOn and extShow and t1 and isUsEquity
 nightIn = extOn and f_sessEl(time, ngS, ngE, nyTz, "12345", -1, "UTC") >= 0
 preIn   = extOn and f_sessEl(time, prS, prE, nyTz, "23456", -1, "UTC") >= 0
 postIn  = extOn and f_sessEl(time, poS, poE, nyTz, "23456", -1, "UTC") >= 0
@@ -1300,9 +1309,6 @@ if time >= visL and time <= visR
 // zapas, gdy TradingView nie poda widocznego zakresu
 fbHi = ta.highest(high, 200)
 fbLo = ta.lowest(low, 200)
-// sredni czas przypadajacy na jedna swiece (z przerwami w notowaniach)
-t200     = time[200]
-avgBarMs = na(t200) ? tfSec * 1000.0 : math.max(tfSec * 1000.0, (time - t200) / 200.0)
 
 // =============================================================================
 // KOLUMNA POZIOMOW - budowana od nowa na ostatnim barze.
@@ -1694,6 +1700,38 @@ if panelModeIn != "Brak" and barstate.islast
         durTxt = durRaw == "" ? "" : " " + durRaw
         sessTxt := (str.length(actTxt) + str.length(durTxt) > 16 ? str.substring(actTxt, 0, 16 - str.length(durTxt)) : actTxt) + durTxt
         sessPan := actTxt + (durRaw == "" ? "" : " · " + durRaw)
+    // Akcje USA poza sesja regularna (handel 23/5): faza nocna, pre-market, post-market,
+    // przerwa 20:00-21:00 albo rynek zamkniety. Okna faz w czasie Nowego Jorku.
+    if isUsEquity and homeIdx == 2 and actMask == 0
+        string phN   = ""
+        int    phEnd = na
+        color  phCol = color.gray
+        nyDow = dayofweek(nowT, nyTz)
+        nyTod = hour(nowT, nyTz) * 60 + minute(nowT, nyTz)
+        if f_sessEl(nowT, ngS, ngE, nyTz, "12345", -1, "UTC") >= 0
+            phN   := lblUSA + " noc"
+            phEnd := f_nextTs(nowT, ngE, nyTz, "12345", ngE + 120)
+            phCol := color.new(colNight, 0)
+        else if f_sessEl(nowT, prS, prE, nyTz, "23456", -1, "UTC") >= 0
+            phN   := lblUSA + " pre"
+            phEnd := f_nextTs(nowT, prE, nyTz, "23456", 0)
+            phCol := color.new(colPre, 0)
+        else if f_sessEl(nowT, poS, poE, nyTz, "23456", -1, "UTC") >= 0
+            phN   := lblUSA + " post"
+            phEnd := f_nextTs(nowT, poE, nyTz, "23456", 0)
+            phCol := color.new(colPost, 0)
+        else if nyDow >= 2 and nyDow <= 5 and nyTod >= poE and nyTod < ngS
+            phN   := "przerwa"
+            phEnd := f_nextTs(nowT, ngS, nyTz, "12345", 0)
+        if phN != ""
+            phDur = na(phEnd) ? "" : f_dur(math.ceil((phEnd - nowT) / 60000.0))
+            sessTxt := phN + (phDur == "" ? "" : " " + phDur)
+            sessPan := phN + (phDur == "" ? "" : " · " + phDur)
+            sessAct := true
+            actCol  := phCol
+        else
+            sessTxt := "rynek zamknięty"
+            sessPan := sessTxt
 
     // --- bilans dzisiejszych sesji: zmiana ceny open -> close (albo do teraz) ---
     // "Dzis" = dzien ostatniej swiecy wykresu; sesja nalezy do dnia, w ktorym sie konczy.
