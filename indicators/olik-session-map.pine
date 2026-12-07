@@ -16,9 +16,10 @@
 //
 // CZYTELNOSC. Zasada: zaden napis nie nachodzi na inny napis ani na swiece.
 //   - Poziomy stoja w jednej kolumnie ZA ostatnia swieca, opisane krotkimi kodami
-//     (AS H, EU L, PDH, DO...). Poziomy lezace blisko siebie dostaja JEDNA wspolna
-//     etykiete; dwie etykiety nigdy nie stoja blizej siebie niz prog scalania.
-//     Etykiety nie sa przesuwane, wiec ich kolejnosc to zawsze kolejnosc cen.
+//     (AS H, EU L, PDH, DO...). Kazdy poziom ma wlasna etykiete w kolorze swojej
+//     linii. Etykiety poziomow lezacych blisko siebie sa rozsuwane w pionie
+//     i polaczone z koncem linii cienkim lacznikiem; kolejnosc etykiet to zawsze
+//     kolejnosc cen. Wspolna etykiete dostaja tylko poziomy na tej samej cenie.
 //   - Poziomy dalsze niz K x ADR od ceny nie sa rysowane.
 //   - Pod swiecami: wstazka sesji (odcinki) i kluczowe godziny (trojkaty) w jednym
 //     rzedzie, 3% zakresu widocznych swiec pod najnizszym widocznym low. Pod nia
@@ -32,7 +33,7 @@
 //   - Kolumna etykiet wymaga prawego marginesu co najmniej 25 barow (Ustawienia
 //     wykresu -> Plotno -> Marginesy -> Prawy). Przy domyslnych 10 barach etykiety
 //     sa obcinane przez os cen.
-//   - Prog scalania etykiet jest liczony z zakresu, ktory TradingView pokazuje na
+//   - Odstep etykiet jest liczony z zakresu, ktory TradingView pokazuje na
 //     osi cen: przy domyslnej autoskali to widoczne swiece, narysowane poziomy i rzad
 //     wstazki (TradingView wlicza linie i etykiety wskaznika do skali). Jesli skala
 //     ma wlaczone "Scale price chart only", wlacz input "Skala TradingView: tylko
@@ -105,6 +106,7 @@ type Lvl
     int    prio             // nizszy = wazniejszy (przy limicie linii odpadaja najwyzsze)
     int    anchor           // swieca, od ktorej poziom obowiazuje
     bool   keep = true
+    string tip  = ""        // dopisek do tooltipa etykiety (sesja i dzien jej startu)
 
 // =============================================================================
 // FUNKCJE POMOCNICZE
@@ -140,6 +142,23 @@ f_dur(float _min) =>
 // Skrot dnia tygodnia (1 = niedziela ... 7 = sobota)
 f_dowPl(int _d) =>
     _d == 1 ? "nd" : _d == 2 ? "pn" : _d == 3 ? "wt" : _d == 4 ? "sr" : _d == 5 ? "czw" : _d == 6 ? "pt" : "sob"
+
+// Cena w zapisie polskim: spacja co trzy cyfry, przecinek dziesietny ("27 290,0")
+f_px(float _v) =>
+    parts = str.split(str.tostring(math.abs(_v), format.mintick), ".")
+    ip    = array.get(parts, 0)
+    n     = str.length(ip)
+    string out = _v < 0 ? "-" : ""
+    if n > 0
+        for i = 0 to n - 1
+            out += str.substring(ip, i, i + 1)
+            if n - 1 - i > 0 and (n - 1 - i) % 3 == 0
+                out += " "
+    out + (array.size(parts) > 1 ? "," + array.get(parts, 1) : "")
+
+// Wystapienie sesji jako tekst: nazwa i dzien startu w strefie _tz, np. "EU pt 04.12"
+f_sessDay(int _sid, string _name, string _tz) =>
+    _name + " " + f_dowPl(dayofweek(_sid, _tz)) + " " + str.format_time(_sid, "dd.MM", _tz)
 
 // Status poziomu poprzedniej sesji jako tekst
 f_kindTxt(int _k) =>
@@ -509,18 +528,16 @@ f_sessEvents(bool _track, bool _alertOn, SessBar _sb, string _name, string _disp
 // poziomy nietkniete. Najnowsze wystapienie sesji ma kod bez przedrostka
 // ("EU H"), poprzednie dostaje "p" ("pEU H"), jeszcze starsze "p2", "p3"...
 // =============================================================================
-f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code, color _col, string _sty, string _liveSty, int _wid) =>
+f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code, color _col, string _sty, string _liveSty, int _wid, string _name, string _tz) =>
     if _on
         // Na akcjach po ostatniej swiecy sesji nie ma kolejnej swiecy az do nastepnego
         // otwarcia. Gdy zegar minal juz planowany koniec, sesja jest traktowana jak
         // zamknieta: jej High/Low to zwykle (nietkniete) poziomy ostatniej sesji.
         bool over = _st.live and not na(_st.pe) and timenow >= _st.pe
-        if _st.live and over
-            f_addLvl(_a, true, _st.liveH, _code + " H", _col, _sty, _wid, 2, _st.liveHBar)
-            f_addLvl(_a, true, _st.liveL, _code + " L", _col, _sty, _wid, 2, _st.liveLBar)
-        else if _st.live and _liveOn
-            f_addLvl(_a, true, _st.liveH, _code + " H", _col, _liveSty, _wid, 3, _st.liveHBar)
-            f_addLvl(_a, true, _st.liveL, _code + " L", _col, _liveSty, _wid, 3, _st.liveLBar)
+        if _st.live and (over or _liveOn)
+            lTip = f_sessDay(_st.sid, _name, _tz) + (over ? "" : " (trwa)")
+            array.push(_a, Lvl.new(_st.liveH, _code + " H", _col, over ? _sty : _liveSty, _wid, over ? 2 : 3, _st.liveHBar, true, lTip))
+            array.push(_a, Lvl.new(_st.liveL, _code + " L", _col, over ? _sty : _liveSty, _wid, over ? 2 : 3, _st.liveLBar, true, lTip))
         cnt = array.size(_st.done)
         // sesja juz zakonczona wg zegara zajmuje miejsce najnowszej zamknietej
         skip = over ? 1 : 0
@@ -530,10 +547,11 @@ f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code
                 rank = cnt - 1 - i + (_st.live ? 1 : 0)
                 pre  = rank == 0 ? "" : rank == 1 ? "p" : "p" + str.tostring(rank)
                 prio = cnt - 1 - i == 0 and not over ? 2 : 11
+                rTip = f_sessDay(rec.sid, _name, _tz)
                 if rec.hKind == 0
-                    f_addLvl(_a, true, rec.h, pre + _code + " H", _col, _sty, _wid, prio, rec.hBar)
+                    array.push(_a, Lvl.new(rec.h, pre + _code + " H", _col, _sty, _wid, prio, rec.hBar, true, rTip))
                 if rec.lKind == 0
-                    f_addLvl(_a, true, rec.l, pre + _code + " L", _col, _sty, _wid, prio, rec.lBar)
+                    array.push(_a, Lvl.new(rec.l, pre + _code + " L", _col, _sty, _wid, prio, rec.lBar, true, rTip))
     0
 
 // Opis sesji do tooltipa paska statusu: zasieg jako procent sredniej oraz status
@@ -687,9 +705,9 @@ showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
 lvlPrice      = input.bool(false, "Cena w etykiecie", group = g_lvl, tooltip = "OFF = sam kod (PDH, EU H). Cene kazdego poziomu widac po najechaniu kursorem na etykiete.")
 proxK         = input.float(1.5, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w pasku statusu. Filtr dziala na interwalach ponizej 1D.")
-mergePct      = input.float(3.5, "Prog scalania etykiet (% zakresu osi cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziomy lezace blizej siebie niz ten prog dostaja JEDNA wspolna etykiete na cenie wyzszego (np. 'PDH · US H'), zamiast dwoch nachodzacych na siebie. Etykiety nigdy nie sa przesuwane, wiec ich kolejnosc zawsze odpowiada kolejnosci cen. Dwie etykiety nigdy nie stoja blizej siebie niz ten prog. Prog to procent zakresu, ktory TradingView pokazuje na osi cen. Przy domyslnej autoskali TradingView wlicza do skali takze linie i etykiety wskaznika, wiec zakres = widoczne swiece + poziomy pozostale po filtrze bliskosci + rzad wstazki sesji pod swiecami. Jesli w menu skali TradingView masz zaznaczone 'Scale price chart only', wlacz opcje 'Skala TradingView: tylko wykres ceny' ponizej. Prog rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25). Jesli na niskim panelu wykresu albo po recznym scisnieciu skali napisy sie stykaja, zwieksz te wartosc. 0 = bez scalania.")
-mergeAdrPct   = input.float(4.0, "Prog zapasowy (% ADR)", minval = 0, step = 0.5, group = g_lvl, tooltip = "Uzywany tylko wtedy, gdy TradingView nie poda widocznego zakresu wykresu.")
-scaleOnly     = input.bool(false, "Skala TradingView: tylko wykres ceny", group = g_lvl, tooltip = "Wlacz, jesli w menu skali cen TradingView masz zaznaczone 'Scale price chart only' (skala liczona z samych swiec). Prog scalania etykiet jest wtedy liczony z zakresu widocznych swiec. OFF = domyslna autoskala TradingView: do zakresu wchodza tez narysowane poziomy i rzad wstazki sesji.")
+mergePct      = input.float(3.0, "Odstep etykiet (% osi cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Najmniejszy odstep w pionie miedzy dwiema etykietami poziomow, czyli wysokosc jednej etykiety w procentach zakresu osi cen. Kazdy poziom ma wlasna etykiete w kolorze swojej linii. Gdy dwa poziomy leza blizej siebie niz ten odstep, ich etykiety sa rozsuwane symetrycznie wokol sredniej ceny, a cienki lacznik prowadzi od konca linii do etykiety; kolejnosc etykiet zawsze odpowiada kolejnosci cen. Wspolna etykiete (np. 'EU L · AS L') dostaja tylko poziomy lezace na tej samej cenie (roznica najwyzej cwierc odstepu). Zakres osi przy domyslnej autoskali TradingView = widoczne swiece + poziomy pozostale po filtrze bliskosci + rzad wstazki sesji. Jesli w menu skali TradingView masz zaznaczone 'Scale price chart only', wlacz opcje 'Skala TradingView: tylko wykres ceny' ponizej. Odstep rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25). Jesli napisy sie stykaja, zwieksz te wartosc. 0 = bez rozsuwania.")
+mergeAdrPct   = input.float(4.0, "Odstep zapasowy (% ADR)", minval = 0, step = 0.5, group = g_lvl, tooltip = "Uzywany tylko wtedy, gdy TradingView nie poda widocznego zakresu wykresu.")
+scaleOnly     = input.bool(false, "Skala TradingView: tylko wykres ceny", group = g_lvl, tooltip = "Wlacz, jesli w menu skali cen TradingView masz zaznaczone 'Scale price chart only' (skala liczona z samych swiec). Odstep etykiet jest wtedy liczony z zakresu widocznych swiec. OFF = domyslna autoskala TradingView: do zakresu wchodza tez narysowane poziomy i rzad wstazki sesji.")
 maxLvlLines   = input.int(10, "Maks. linii poziomow (Minimal / Standard)", minval = 1, maxval = 40, group = g_lvl, tooltip = "Gdy poziomow jest wiecej, odpadaja najmniej wazne (kolejnosc waznosci: PDH/PDL, High/Low ostatniej sesji, sesja trwajaca, DO i CC, WO, PWH/PWL, PMH/PML, reszta). Presety Pelny i Wlasny nie maja tego limitu.")
 maxLvlLabels  = input.int(8, "Maks. etykiet poziomow (Minimal / Standard)", minval = 1, maxval = 40, group = g_lvl)
 
@@ -1232,7 +1250,7 @@ if array.size(keyTs) > 0
 // Znaczniki godzin (trojkaty) sa rysowane na ostatnim barze, w rzedzie wstazki sesji.
 
 // =============================================================================
-// WIDOCZNY ZAKRES CEN - do progu scalania etykiet i wysokosci rzedu wstazki
+// WIDOCZNY ZAKRES CEN - do odstepu etykiet i wysokosci rzedu wstazki
 // =============================================================================
 var float visHi   = na
 var float visLo   = na
@@ -1251,9 +1269,9 @@ avgBarMs = na(t200) ? tfSec * 1000.0 : math.max(tfSec * 1000.0, (time - t200) / 
 // =============================================================================
 // KOLUMNA POZIOMOW - budowana od nowa na ostatnim barze.
 // Kolejnosc: kandydaci -> filtr bliskosci -> limit linii -> sortowanie po cenie
-// -> scalanie etykiet poziomow lezacych blisko siebie -> rysowanie.
-// Etykiety nie sa NIGDY przesuwane: kazda stoi na cenie swojego poziomu (grupa:
-// na cenie najwyzszego), wiec kolejnosc etykiet to zawsze kolejnosc cen.
+// -> jedna etykieta na poziom (wspolna tylko dla tej samej ceny) -> rozsuwanie
+// etykiet lezacych blizej niz ich wysokosc -> rysowanie z lacznikami.
+// Kolejnosc etykiet to zawsze kolejnosc cen.
 // =============================================================================
 // Indeksy tablicy cen w kolejnosci malejacej (selection sort, kilkanascie elementow)
 f_sortDesc(array<float> _p) =>
@@ -1308,10 +1326,10 @@ if barstate.islast
 
     // --- 1) kandydaci: poziomy sesji + poziomy referencyjne ---
     lv = array.new<Lvl>()
-    f_addSessLvls(lv, stAz, onAz and masterHL and hlAzja, liveHL and t1, codeAzja, colAzja, hlStyle, liveStyle, hlWidth)
-    f_addSessLvls(lv, stEu, onEu and masterHL and hlEU,   liveHL and t1, codeEU,   colEU,   hlStyle, liveStyle, hlWidth)
-    f_addSessLvls(lv, stUs, onUs and masterHL and hlUSA,  liveHL and t1, codeUSA,  colUSA,  hlStyle, liveStyle, hlWidth)
-    f_addSessLvls(lv, stGp, onGp and masterHL and hlGPW,  liveHL and t1, codeGPW,  colGPW,  hlStyle, liveStyle, hlWidth)
+    f_addSessLvls(lv, stAz, onAz and masterHL and hlAzja, liveHL and t1, codeAzja, colAzja, hlStyle, liveStyle, hlWidth, lblAzja, tz)
+    f_addSessLvls(lv, stEu, onEu and masterHL and hlEU,   liveHL and t1, codeEU,   colEU,   hlStyle, liveStyle, hlWidth, lblEU, tz)
+    f_addSessLvls(lv, stUs, onUs and masterHL and hlUSA,  liveHL and t1, codeUSA,  colUSA,  hlStyle, liveStyle, hlWidth, lblUSA, tz)
+    f_addSessLvls(lv, stGp, onGp and masterHL and hlGPW,  liveHL and t1, codeGPW,  colGPW,  hlStyle, liveStyle, hlWidth, lblGPW, tz)
     f_addLvl(lv, showPDH and lvlDay,            pdh,   "PDH", pdCol,  dayStyle,   refWidth, 1,  aPdh)
     f_addLvl(lv, showPDL and lvlDay,            pdl,   "PDL", pdCol,  dayStyle,   refWidth, 1,  aPdl)
     f_addLvl(lv, showDO  and lvlDay  and t1,    dOpen, "DO",  refCol, dayStyle,   refWidth, 4,  aDo)
@@ -1362,7 +1380,7 @@ if barstate.islast
             if math.abs(qb.p - close) > proxK * adr
                 qb.keep := false
 
-    // --- 4) prog scalania: procent zakresu, ktory TradingView pokazuje na osi cen;
+    // --- 4) odstep etykiet: procent zakresu, ktory TradingView pokazuje na osi cen;
     //        gdy TradingView nie poda widocznego okna - procent ADR (prog zapasowy) ---
     visOk := not na(visHi) and not na(visLo) and visHi > visLo
     // zakres swiec: widoczne okno, a bez niego ostatnie 200 swiec
@@ -1395,12 +1413,17 @@ if barstate.islast
     lblF = lvlLblSizeIn == "tiny" ? 0.8 : lvlLblSizeIn == "normal" ? 1.25 : 1.0
     mergeThr := mergePct <= 0 ? 0.0 : visOk ? (rHi - rLo) * mergePct * lblF / 100 : adrOk ? adr * mergeAdrPct * lblF / 100 : (rHi - rLo) * mergePct * lblF / 100
 
-    // --- 5) limit linii i etykiet + sortowanie + grupy etykiet ---
+    // --- 5) limit linii i etykiet + sortowanie + grupy "ten sam poziom" ---
+    // lblH = wysokosc jednej etykiety w cenie. Poziomy lezace na (prawie) tej samej
+    // cenie (roznica najwyzej idTol) to jeden poziom: jedna linia i jedna etykieta
+    // z oboma kodami. Poziomow o roznych cenach nie laczymy nigdy.
+    lblH  = mergeThr
+    idTol = math.max(2 * syminfo.mintick, 0.25 * lblH)
     capL = tier >= 2 ? 40 : maxLvlLines
     capT = tier >= 2 ? 40 : maxLvlLabels
     ix = array.new<int>()      // indeksy poziomow do narysowania, malejaco po cenie
     px = array.new<float>()
-    gx = array.new<int>()      // numer grupy (wspolnej etykiety) kazdego poziomu
+    gx = array.new<int>()      // numer grupy (etykiety) kazdego poziomu
     bool again = true
     while again
         again := false
@@ -1419,20 +1442,15 @@ if barstate.islast
         int gN = 0
         if mm > 0
             ord = f_sortDesc(rawPx)
-            float grpTop = na
+            float prevP = na
             for j = 0 to mm - 1
                 oj = array.get(ord, j)
                 pj = array.get(rawPx, oj)
                 array.push(ix, array.get(rawIx, oj))
                 array.push(px, pj)
-                // Poziom blizej niz prog od GORNEGO poziomu grupy -> ta sama etykieta.
-                // Dzieki temu dwie etykiety nigdy nie stoja blizej siebie niz prog,
-                // a kazda linia lezy najwyzej o prog od swojej etykiety.
-                if j == 0
-                    grpTop := pj
-                else if grpTop - pj > mergeThr or mergeThr <= 0
+                if j > 0 and prevP - pj > idTol
                     gN += 1
-                    grpTop := pj
+                prevP := pj
                 array.push(gx, gN)
             gN += 1
         if mm > capL or gN > capT
@@ -1451,58 +1469,78 @@ if barstate.islast
             qx.keep := false
             again   := true
 
-    // --- 6) rysowanie: linia kazdego poziomu + jedna etykieta na grupe ---
+    // --- 6) rysowanie: jedna linia i jedna etykieta na grupe; etykiety lezace blizej
+    //        siebie niz lblH sa rozsuwane, a lacznik prowadzi od konca linii do etykiety ---
     nKept = array.size(ix)
     xCol  = bar_index + colOff
-    gTxt  = array.new<string>()
-    gTip  = array.new<string>()
-    gTop  = array.new<float>()
-    gCol  = array.new<color>()
-    gPri  = array.new<int>()
+    nGrp  = nKept > 0 ? array.get(gx, nKept - 1) + 1 : 0
+    gTxt  = array.new<string>(nGrp, "")
+    gTip  = array.new<string>(nGrp, "")
+    gP    = array.new<float>(nGrp, na)     // cena linii grupy = cena jej najwazniejszego poziomu
+    gY    = array.new<float>(nGrp, na)     // cena, na ktorej stoi etykieta
+    gCol  = array.new<color>(nGrp, color(na))
+    gLd   = array.new<int>(nGrp, -1)       // pozycja najwazniejszego poziomu grupy w ix
     if nKept > 0
-        // Dwa poziomy na (prawie) tej samej cenie: rysujemy JEDNA linie - poziomu
-        // wazniejszego - zeby linie nie lezaly jedna na drugiej. Etykieta wymienia oba kody.
-        drawLn = array.new<bool>(nKept, true)
-        dupGap = (rHi - rLo) * 0.004
-        int lastLn = 0
-        if nKept > 1
-            for j = 1 to nKept - 1
-                qPrev = array.get(lv, array.get(ix, lastLn))
-                qCur  = array.get(lv, array.get(ix, j))
-                if array.get(gx, j) == array.get(gx, lastLn) and qPrev.p - qCur.p <= dupGap
-                    if qCur.prio < qPrev.prio
-                        array.set(drawLn, lastLn, false)
-                        lastLn := j
-                    else
-                        array.set(drawLn, j, false)
-                else
-                    lastLn := j
         for j = 0 to nKept - 1
-            qf = array.get(lv, array.get(ix, j))
-            gi = array.get(gx, j)
-            // "krotki odcinek": od pierwszego wolnego miejsca ZA ostatnia swieca do kolumny etykiet
-            x1 = lvlExtendIn == "od zmiany poziomu" and not na(qf.anchor) ? math.max(qf.anchor, bar_index - 4999) : bar_index + 1
-            // "caly wykres": linia biegnie w lewo od kolumny etykiet, wiec nie przecina tekstu
-            if array.get(drawLn, j)
-                array.push(g_lvlLines, line.new(x1, qf.p, xCol, qf.p, xloc = xloc.bar_index, extend = lvlExtendIn == "caly wykres" ? extend.left : extend.none, color = qf.col, style = qf.sty, width = qf.wid))
-            pTxt  = str.tostring(qf.p, format.mintick)
+            qf    = array.get(lv, array.get(ix, j))
+            gi    = array.get(gx, j)
+            pTxt  = f_px(qf.p)
             piece = qf.code + (lvlPrice ? " " + pTxt : "")
-            if gi >= array.size(gTxt)
-                array.push(gTxt, piece)
-                array.push(gTip, qf.code + "  " + pTxt)
-                array.push(gTop, qf.p)
-                array.push(gCol, qf.col)
-                array.push(gPri, qf.prio)
-            else
-                array.set(gTxt, gi, array.get(gTxt, gi) + " · " + piece)
-                array.set(gTip, gi, array.get(gTip, gi) + "\n" + qf.code + "  " + pTxt)
-                if qf.prio < array.get(gPri, gi)
-                    array.set(gPri, gi, qf.prio)
-                    array.set(gCol, gi, qf.col)
-        for k = 0 to array.size(gTxt) - 1
-            // etykieta stoi ZA koncem linii (label_left, przezroczyste tlo) - linia nie przecina tekstu
-            if showLvlLabels
-                array.push(g_lvlLabels, label.new(xCol, array.get(gTop, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
+            tipLn = qf.code + "  " + pTxt + (qf.tip != "" ? " · " + qf.tip : "")
+            ld    = array.get(gLd, gi)
+            array.set(gTxt, gi, ld < 0 ? piece : array.get(gTxt, gi) + " · " + piece)
+            array.set(gTip, gi, ld < 0 ? tipLn : array.get(gTip, gi) + "\n" + tipLn)
+            bool lead = ld < 0
+            if not lead
+                qOld = array.get(lv, array.get(ix, ld))
+                lead := qf.prio < qOld.prio
+            if lead
+                array.set(gLd, gi, j)
+                array.set(gP, gi, qf.p)
+                array.set(gCol, gi, qf.col)
+        // linie: jedna na grupe (poziomu najwazniejszego)
+        for k = 0 to nGrp - 1
+            ql = array.get(lv, array.get(ix, array.get(gLd, k)))
+            // "krotki odcinek": od pierwszego wolnego miejsca ZA ostatnia swieca do kolumny etykiet
+            x1 = lvlExtendIn == "od zmiany poziomu" and not na(ql.anchor) ? math.max(ql.anchor, bar_index - 4999) : bar_index + 1
+            // "caly wykres": linia biegnie w lewo od kolumny etykiet, wiec nie przecina tekstu
+            array.push(g_lvlLines, line.new(x1, ql.p, xCol, ql.p, xloc = xloc.bar_index, extend = lvlExtendIn == "caly wykres" ? extend.left : extend.none, color = ql.col, style = ql.sty, width = ql.wid))
+        // Rozsuwanie. Etykiety ida malejaco po cenie. Kazda zaczyna jako wlasny klaster;
+        // dopoki dol poprzedniego klastra lezy blizej niz lblH od gory biezacego, klastry
+        // sa laczone. Klaster ma srodek w sredniej cen swoich etykiet, a etykiety stoja
+        // w nim co lblH. Etykieta bez sasiadow stoi dokladnie na cenie poziomu.
+        cF = array.new<int>()      // pierwsza etykieta klastra
+        cS = array.new<float>()    // suma cen
+        cN = array.new<int>()      // liczba etykiet
+        for k = 0 to nGrp - 1
+            array.push(cF, k)
+            array.push(cS, array.get(gP, k))
+            array.push(cN, 1)
+            bool more = lblH > 0
+            while more and array.size(cF) > 1
+                m    = array.size(cF)
+                n1   = array.get(cN, m - 2)
+                n2   = array.get(cN, m - 1)
+                bot1 = array.get(cS, m - 2) / n1 - (n1 - 1) * lblH / 2
+                top2 = array.get(cS, m - 1) / n2 + (n2 - 1) * lblH / 2
+                if bot1 - top2 < lblH
+                    array.set(cS, m - 2, array.get(cS, m - 2) + array.get(cS, m - 1))
+                    array.set(cN, m - 2, n1 + n2)
+                    array.pop(cF)
+                    array.pop(cS)
+                    array.pop(cN)
+                else
+                    more := false
+        for c = 0 to array.size(cF) - 1
+            nc  = array.get(cN, c)
+            top = array.get(cS, c) / nc + (nc - 1) * lblH / 2
+            for i = 0 to nc - 1
+                array.set(gY, array.get(cF, c) + i, top - i * lblH)
+        // etykieta stoi ZA koncem linii (label_left, przezroczyste tlo), w kolorze swojej linii
+        if showLvlLabels
+            for k = 0 to nGrp - 1
+                array.push(g_lvlLines, line.new(xCol, array.get(gP, k), xCol + 2, array.get(gY, k), xloc = xloc.bar_index, color = array.get(gCol, k), style = line.style_solid, width = 1))
+                array.push(g_lvlLabels, label.new(xCol + 2, array.get(gY, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
 
     // --- 7) pod swiecami: rzad wstazki sesji z kluczowymi godzinami, a pod nim
     //        JEDEN rzad napisow godzin (opcja) ---
