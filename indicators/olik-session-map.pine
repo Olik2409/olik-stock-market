@@ -1,6 +1,6 @@
 //@version=6
 // =============================================================================
-// OLIK Session Map v13.1
+// OLIK Session Map v14.0
 // -----------------------------------------------------------------------------
 // Mapa sesji i plynnosci. Odpowiada na trzy pytania:
 //   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + panel.
@@ -28,6 +28,9 @@
 //     dzien, tydzien, poziom nad i pod cena, ostatnie przebicie, bilans sesji.
 //   - Preset widoku (Minimal / Standard / Pelny / Wlasny) decyduje, ile warstw
 //     jest na wykresie.
+//
+// AKTUALIZACJA Z v13. Kolejnosc inputow sie zmienila, wiec zapisane ustawienia moga
+// sie przesunac: po aktualizacji kliknij Defaults w ustawieniach wskaznika.
 //
 // USTAWIENIA TRADINGVIEW.
 //   - Kolumna etykiet wymaga prawego marginesu co najmniej 25 barow (Ustawienia
@@ -728,7 +731,7 @@ colOff        = input.int(3, "Kolumna etykiet: odsuniecie od ostatniej swiecy (b
 showLvlLabels = input.bool(true, "Etykiety poziomow", group = g_lvl)
 lvlLblSizeIn  = input.string("small", "Rozmiar etykiet", options = ["tiny", "small", "normal"], group = g_lvl)
 lvlPrice      = input.bool(false, "Cena w etykiecie", group = g_lvl, tooltip = "OFF = sam kod (PDH, EU H). Cene kazdego poziomu widac po najechaniu kursorem na etykiete.")
-proxK         = input.float(1.5, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w panelu. Filtr dziala na interwalach ponizej 1D.")
+proxK         = input.float(1.0, "Filtr bliskosci: K x ADR (0 = wylacz)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Poziom jest rysowany tylko wtedy, gdy lezy nie dalej niz K x ADR od biezacej ceny. Dalsze poziomy nie sa rysowane i nie rozciagaja skali. Najblizszy poziom nad i pod cena jest zawsze podany w panelu. Filtr dziala na interwalach ponizej 1D.")
 mergePct      = input.float(3.0, "Odstep etykiet (% osi cen)", minval = 0, step = 0.1, group = g_lvl, tooltip = "Najmniejszy odstep w pionie miedzy dwiema etykietami poziomow, czyli wysokosc jednej etykiety w procentach zakresu osi cen. Kazdy poziom ma wlasna etykiete w kolorze swojej linii. Gdy dwa poziomy leza blizej siebie niz ten odstep, ich etykiety sa rozsuwane symetrycznie wokol sredniej ceny, a cienki lacznik prowadzi od konca linii do etykiety; kolejnosc etykiet zawsze odpowiada kolejnosci cen. Wspolna etykiete (np. 'EU L · AS L') dostaja tylko poziomy lezace na tej samej cenie (roznica najwyzej cwierc odstepu). Zakres osi przy domyslnej autoskali TradingView = widoczne swiece + poziomy pozostale po filtrze bliskosci + rzad wstazki sesji. Jesli w menu skali TradingView masz zaznaczone 'Scale price chart only', wlacz opcje 'Skala TradingView: tylko wykres ceny' ponizej. Odstep rosnie razem z rozmiarem etykiet (tiny x 0,8, small x 1, normal x 1,25). Jesli napisy sie stykaja, zwieksz te wartosc. 0 = bez rozsuwania.")
 mergeAdrPct   = input.float(4.0, "Odstep zapasowy (% ADR)", minval = 0, step = 0.5, group = g_lvl, tooltip = "Uzywany tylko wtedy, gdy TradingView nie poda widocznego zakresu wykresu.")
 scaleOnly     = input.bool(false, "Skala TradingView: tylko wykres ceny", group = g_lvl, tooltip = "Wlacz, jesli w menu skali cen TradingView masz zaznaczone 'Scale price chart only' (skala liczona z samych swiec). Odstep etykiet jest wtedy liczony z zakresu widocznych swiec. OFF = domyslna autoskala TradingView: do zakresu wchodza tez narysowane poziomy i rzad wstazki sesji.")
@@ -739,7 +742,7 @@ maxLvlLabels  = input.int(8, "Maks. etykiet poziomow (Minimal / Standard)", minv
 dailyBaseIn  = input.string("Sesja regularna (RTH)", "Baza poziomow referencyjnych (akcje)", options = ["Sesja regularna (RTH)", "Sesja wykresu"], group = g_ref, tooltip = "Dziala TYLKO dla akcji i funduszy (ETF): poziomy dzienne (PDH/PDL/PDC, DO, ADR), tygodniowe (WO, PWH/PWL), miesieczne (PMH/PML, MO) i YO sa wtedy liczone z sesji regularnej, bez sesji nocnej, pre- i post-marketu. Dla FX, CFD, crypto i kontraktow zawsze uzywana jest sesja wykresu, niezaleznie od tego ustawienia.")
 showPDH      = input.bool(true, "PDH (prev day high)", group = g_ref)
 showPDL      = input.bool(true, "PDL (prev day low)", group = g_ref)
-showDO       = input.bool(true, "DO (day open)", group = g_ref, tooltip = "Otwarcie dnia z dziennego bara feedu. Dla FX (OANDA i podobne) doba feedu zaczyna sie o 17:00 czasu Nowego Jorku (23:00 czasu warszawskiego zima), a nie o polnocy. Od presetu Standard.")
+showDO       = input.bool(false, "DO (day open)", group = g_ref, tooltip = "Otwarcie dnia z dziennego bara feedu. Dla FX (OANDA i podobne) doba feedu zaczyna sie o 17:00 czasu Nowego Jorku (23:00 czasu warszawskiego zima), a nie o polnocy. Od presetu Standard.")
 showWO       = input.bool(true, "WO (weekly open)", group = g_ref, tooltip = "Od presetu Standard.")
 showPWH      = input.bool(true, "PWH / PWL (prev week high / low)", group = g_ref, tooltip = "Od presetu Standard. Zwykle widoczne tylko wtedy, gdy cena jest blisko (filtr bliskosci).")
 showPMH      = input.bool(true, "PMH / PML (prev month high / low)", group = g_ref, tooltip = "Od presetu Standard. Zwykle widoczne tylko wtedy, gdy cena jest blisko (filtr bliskosci).")

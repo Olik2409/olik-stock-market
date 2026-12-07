@@ -2,6 +2,78 @@
 
 Plik: `indicators/olik-session-map.pine` (Pine Script v6).
 
+## v14.0
+
+Wersja finalna. Silnik czasu, godziny sesji i High/Low sesji są bez zmian.
+
+**Po aktualizacji kliknij Defaults w ustawieniach wskaźnika.** Kolejność inputów się
+zmieniła, więc zapisane ustawienia mogą się przesunąć. Wartości domyślne odtwarzają
+konfigurację roboczą: preset Standard, AZJA / EU / USA, sesje do 1h, linie "od zmiany
+poziomu", filtr bliskości 1,0 x ADR, DO wyłączony, etykiety small. Prawy margines
+wykresu: 25 barów.
+
+### Zmienione
+
+- **Etykiety poziomów nie łączą już różnych cen.** Każdy poziom ma własną etykietę
+  w kolorze swojej linii. Etykiety leżące bliżej niż ich wysokość są rozsuwane wokół
+  średniej ceny, a cienki łącznik prowadzi od końca linii do etykiety. Kolejność
+  etykiet zawsze odpowiada kolejności cen. Wspólną etykietę (`EU L · AS L`) dostają
+  tylko poziomy na tej samej cenie (różnica najwyżej ćwierć odstępu).
+- **Tooltip etykiety poziomu sesji** podaje sesję i dzień jej startu, np.
+  `pEU H  27 290,0 · EU pt 04.12`.
+- **Sweep wymaga potwierdzenia.** Knot za poziom z zamknięciem z powrotem daje
+  poziomowi status "testowany". Jeśli przez `Potwierdzenie sweepa (minuty)`
+  (domyślnie 15) żadna świeca klasyfikacji nie zamknie się za poziomem, sweep jest
+  potwierdzony i znacznik staje na świecy knota. Zamknięcie za poziomem w tym czasie
+  to wybicie. Bez repaintu. Wartość 0 przywraca starą logikę.
+- **Klasyfikacja przebić domyślnie na świecach 5m**: ten sam znacznik na M5, M15 i H1.
+- **Znaczniki przebić** są etykietami z kodem poziomu: `✕ US L` (sweep), `▲ EU H`,
+  `▼ US L` (wybicie). Tooltip podaje sesję, poziom, knot albo zamknięcie.
+- **Ślad poziomu**: przygaszona linia od świecy, która zrobiła High/Low sesji, do
+  świecy przebicia. Znacznik stoi zawsze na końcu linii poziomu, który zdjął.
+- **Panel "OLIK Session Map"**: wąska, pionowa tabela (sesja, następne otwarcie, ADR,
+  zasięg sesji, dzień, tydzień, poziom nad i pod ceną, ostatnie przebicie, bilans
+  sesji). Poziomy pasek zostaje jako tryb `Pasek` (aplikacja mobilna).
+- **Wstążka sesji v2**: pasek z nazwą sesji zamiast cienkiej linii, odcinki stykają
+  się w obrębie sesji, nakładanie EU-USA w dwóch kolorach, starsze dni przygaszone,
+  sesja trwająca z obrysem czasu pozostałego do końca.
+- **Handel 23/5 na akcjach USA**: fazy `noc`, `pre`, `post` na wstążce od presetu
+  Standard (przy sesji wykresu 24h albo rozszerzonej); komórka Sesja pokazuje fazę,
+  przerwę 20:00-21:00 ET albo "rynek zamknięty"; WO, PWH/PWL, PMH/PML, MO i YO akcji
+  są liczone z sesji regularnej.
+- Domyślne: filtr bliskości 1,0 (było 1,5), DO wyłączony, odstęp etykiet 3,0.
+
+### Zmiany w alertach
+
+- `SWEEP` wychodzi dopiero w chwili potwierdzenia (domyślnie 15 minut po knocie),
+  a nie na świecy knota. `BREAKOUT` wychodzi na zamknięciu świecy klasyfikacji (5m),
+  która zamknęła się za poziomem. Treść alertów bez zmian.
+- Alert `KEY HOUR` usunięty. Alerty open / close sesji bez zmian.
+
+### Dodane inputy
+
+`Potwierdzenie sweepa (minuty)`, `Znaczniki przebicia: ile ostatnich`,
+`Znacznik: kod poziomu`, `Wstazka: grubosc (% osi cen)`, `Overlap EU-USA na wstazce`
+(`dwa kolory` / `osobny kolor` / `brak`), `Panel: pozycja`, `Panel: ostatnie przebicie`.
+
+### Usunięte inputy
+
+- Cała grupa `Kluczowe godziny` (listy godzin, makro, napisy, pionowe linie),
+  `Alerty na kluczowe godziny`, `Komorka: najblizsza kluczowa godzina`.
+- `Znaczniki przebicia` (zastąpione przez `ile ostatnich`, 0 = wyłącz),
+  `Wygas: ile ucietych linii trzymac`, opcje `Usun` / `Wygas` w `Po przebiciu`
+  (teraz: `Slad + znacznik` / `Tylko znacznik` / `Usun`).
+- `Overlap EU-USA: osobny kolor na wstazce` (zastąpione listą opcji).
+- `Pelny panel: pozycja`, `Pelny panel: wersja kompaktowa`, tryb `Pelny panel`.
+
+### Przemianowane
+
+`Prog scalania etykiet` → `Odstep etykiet (% osi cen)`; `Wiersz 3: bilans sesji` →
+`Bilans sesji` (domyślnie ON); `Pasek: odsuniecie od krawedzi wykresu` →
+`Odsuniecie od krawedzi (% wysokosci)` (działa w panelu i w pasku);
+`Baza poziomow dziennych` → `Baza poziomow referencyjnych (akcje)`;
+`Pionowe linie open / close sesji` jest teraz w grupie `Sesje`.
+
 ## v13.1
 
 Runda poprawek po audycie v13.0 na żywym wykresie. Silnik czasu i poziomy są bez
