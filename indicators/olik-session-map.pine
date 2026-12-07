@@ -73,8 +73,17 @@ type SessRec
     float l     = na
     int   hBar  = na        // swieca, ktora zrobila High (kotwica linii)
     int   lBar  = na
-    int   hKind = 0         // 0 = nietkniety, 1 = zdjety (sweep), 2 = wybity
+    int   hKind = 0         // 0 = nietkniety, 1 = zdjety (sweep), 2 = wybity, 3 = testowany
     int   lKind = 0
+    // Poziom testowany: knot wyszedl za poziom, czekamy na potwierdzenie sweepa
+    int   hPendBar = na     // swieca knota
+    int   hPendT   = na     // czas jednostki klasyfikacji z knotem
+    int   hPendN   = 0      // liczba jednostek zamknietych po knocie
+    float hPendX   = na     // najdalszy knot
+    int   lPendBar = na
+    int   lPendT   = na
+    int   lPendN   = 0
+    float lPendX   = na
 
 // Stan jednego typu sesji (Azja / EU / USA / GPW)
 type SessState
@@ -95,6 +104,21 @@ type SessState
     float pendL     = na
     float pendC     = na
     box   curBox    = na
+
+// Przebicie poziomu High/Low zamknietej sesji (do znacznika, sladu i panelu)
+type BrkEvt
+    int    bar              // swieca znacznika: knot (sweep) albo zamkniecie za poziomem (wybicie)
+    int    t                // czas jednostki klasyfikacji
+    float  lvl              // przebity poziom
+    float  x                // najdalszy knot (sweep) albo cena zamkniecia (wybicie)
+    int    kind             // 1 = sweep, 2 = wybicie
+    bool   isHigh
+    string code             // np. "US L"
+    string sessTxt          // np. "USA pt 04.12"
+    color  col
+    int    originBar        // swieca, ktora zrobila High/Low sesji
+    bool   afterTest        // wybicie poziomu, ktory byl wczesniej testowany
+    int    mins             // sweep: minuty potwierdzenia; wybicie po tescie: minuty od testu
 
 // Poziom w kolumnie przy prawej krawedzi
 type Lvl
@@ -162,7 +186,7 @@ f_sessDay(int _sid, string _name, string _tz) =>
 
 // Status poziomu poprzedniej sesji jako tekst
 f_kindTxt(int _k) =>
-    _k == 0 ? "nietkniety" : _k == 1 ? "zdjety (sweep)" : "wybity"
+    _k == 0 ? "nietkniety" : _k == 1 ? "zdjety (sweep)" : _k == 3 ? "testowany" : "wybity"
 
 // Czy dzien tygodnia znacznika _t (liczony w strefie _tz) nalezy do dni sesji.
 // Format jak w sesjach Pine: 1 = niedziela, 2 = poniedzialek ... 7 = sobota.
@@ -351,48 +375,93 @@ f_breakKind(float _lvl, bool _isHigh, float _h, float _l, float _c) =>
             k := _c < _lvl ? 2 : 1
     k
 
+// Dopisuje przebicie do listy (najwyzej 50 ostatnich)
+f_brkPush(array<BrkEvt> _evts, BrkEvt _e) =>
+    array.push(_evts, _e)
+    if array.size(_evts) > 50
+        array.shift(_evts)
+    0
+
 // =============================================================================
 // FUNKCJA: przebicia poziomow zamknietych sesji danego typu.
-// Wolana tylko na ZAMKNIETYM barze. Dla kazdego nietknietego High/Low sprawdza,
-// czy bar (_h, _l, _c) go przebil, i klasyfikuje: sweep albo wybicie.
-// Zwraca ceny do znacznikow: [sweep, wybicie gora, wybicie dolem].
+// Wolana tylko dla ZAMKNIETEJ jednostki klasyfikacji (_h, _l, _c), w kolejnosci
+// czasu. Decyzje zapadaja na zamknieciu jednostki i juz sie nie zmieniaja.
+//   poziom nietkniety (0): zamkniecie za poziomem = WYBICIE. Knot za poziom
+//     z zamknieciem z powrotem: przy _confN == 0 od razu SWEEP, w przeciwnym
+//     razie poziom jest "testowany" (3).
+//   poziom testowany (3): jednostka zamknieta za poziomem = WYBICIE na tej
+//     jednostce. Po _confN jednostkach bez takiego zamkniecia = SWEEP przypisany
+//     do swiecy knota. Jednostka z knotem nie liczy sie do _confN.
+// Przebicia trafiaja do _evts; alert wychodzi w chwili decyzji.
 // =============================================================================
-f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, string _name, color _col, bool _hlOn, bool _fade, string _sty, int _wid, array<line> _faded, bool _alertBreak) =>
-    float mkS = na
-    float mkU = na
-    float mkD = na
+f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, string _name, string _code, color _col, bool _hlOn, bool _alertBreak, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
     cnt = array.size(_st.done)
     if cnt > 0
         for i = 0 to cnt - 1
             rec = array.get(_st.done, i)
+            // ---- High ----
+            int evH = 0
             if rec.hKind == 0
                 kH = f_breakKind(rec.h, true, _h, _l, _c)
-                if kH > 0
-                    rec.hKind := kH
-                    if _hlOn
-                        if kH == 1
-                            mkS := rec.h
-                        else
-                            mkU := rec.h
-                        // "Wygas": ucieta, mocno przygaszona linia od swiecy ekstremum do swiecy przebicia
-                        if _fade
-                            array.push(_faded, line.new(math.max(rec.hBar, _bar - 4999), rec.h, _bar, rec.h, xloc = xloc.bar_index, color = color.new(_col, 80), style = _sty, width = _wid))
-                        if _alertBreak
-                            alert("OLIK | " + (kH == 1 ? "SWEEP " : "BREAKOUT ") + _name + " HIGH " + str.tostring(rec.h, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
+                if kH == 2
+                    evH := 2
+                else if kH == 1
+                    rec.hPendBar := _bar
+                    rec.hPendT   := _t
+                    rec.hPendX   := _h
+                    rec.hPendN   := 0
+                    if _confN <= 0
+                        evH := 1
+                    else
+                        rec.hKind := 3
+            else if rec.hKind == 3
+                if _c > rec.h
+                    evH := 2
+                else
+                    rec.hPendN := rec.hPendN + 1
+                    rec.hPendX := math.max(rec.hPendX, _h)
+                    if rec.hPendN >= _confN
+                        evH := 1
+            if evH > 0
+                bool aftH = rec.hKind == 3
+                int  minH = not aftH ? 0 : evH == 2 ? (rec.hPendN + 1) * _unitMin : rec.hPendN * _unitMin
+                rec.hKind := evH
+                if _hlOn
+                    f_brkPush(_evts, BrkEvt.new(evH == 1 ? rec.hPendBar : _bar, evH == 1 ? rec.hPendT : _t, rec.h, evH == 1 ? rec.hPendX : _c, evH, true, _code + " H", f_sessDay(rec.sid, _name, _tz), _col, rec.hBar, aftH, minH))
+                    if _alertBreak
+                        alert("OLIK | " + (evH == 1 ? "SWEEP " : "BREAKOUT ") + _name + " HIGH " + str.tostring(rec.h, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
+            // ---- Low ----
+            int evL = 0
             if rec.lKind == 0
                 kL = f_breakKind(rec.l, false, _h, _l, _c)
-                if kL > 0
-                    rec.lKind := kL
-                    if _hlOn
-                        if kL == 1
-                            mkS := rec.l
-                        else
-                            mkD := rec.l
-                        if _fade
-                            array.push(_faded, line.new(math.max(rec.lBar, _bar - 4999), rec.l, _bar, rec.l, xloc = xloc.bar_index, color = color.new(_col, 80), style = _sty, width = _wid))
-                        if _alertBreak
-                            alert("OLIK | " + (kL == 1 ? "SWEEP " : "BREAKOUT ") + _name + " LOW " + str.tostring(rec.l, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
-    [mkS, mkU, mkD]
+                if kL == 2
+                    evL := 2
+                else if kL == 1
+                    rec.lPendBar := _bar
+                    rec.lPendT   := _t
+                    rec.lPendX   := _l
+                    rec.lPendN   := 0
+                    if _confN <= 0
+                        evL := 1
+                    else
+                        rec.lKind := 3
+            else if rec.lKind == 3
+                if _c < rec.l
+                    evL := 2
+                else
+                    rec.lPendN := rec.lPendN + 1
+                    rec.lPendX := math.min(rec.lPendX, _l)
+                    if rec.lPendN >= _confN
+                        evL := 1
+            if evL > 0
+                bool aftL = rec.lKind == 3
+                int  minL = not aftL ? 0 : evL == 2 ? (rec.lPendN + 1) * _unitMin : rec.lPendN * _unitMin
+                rec.lKind := evL
+                if _hlOn
+                    f_brkPush(_evts, BrkEvt.new(evL == 1 ? rec.lPendBar : _bar, evL == 1 ? rec.lPendT : _t, rec.l, evL == 1 ? rec.lPendX : _c, evL, false, _code + " L", f_sessDay(rec.sid, _name, _tz), _col, rec.lBar, aftL, minL))
+                    if _alertBreak
+                        alert("OLIK | " + (evL == 1 ? "SWEEP " : "BREAKOUT ") + _name + " LOW " + str.tostring(rec.l, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
+    0
 
 // =============================================================================
 // FUNKCJA: stan jednego typu sesji. Prowadzi High/Low sesji trwajacej, zamyka
@@ -401,12 +470,10 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, string _nam
 // Nowa sesja zaczyna sie takze wtedy, gdy zmienia sie identyfikator wystapienia
 // (sid) bez przerwy w barach - tak jest na akcjach, gdzie po ostatnim barze
 // sesji od razu nastepuje pierwszy bar sesji z kolejnego dnia.
-// Zwraca ceny do znacznikow przebicia: [sweep, wybicie gora, wybicie dolem].
+// Przebicia dopisywane sa do _evts.
 // =============================================================================
-f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _fade, string _sty, int _wid, array<line> _faded, int _fadedKeep, bool _alertBreak, bool _aa, bool _fix, array<float> _kh, array<float> _kl, array<float> _kc, array<float> _ph, array<float> _pl, array<float> _pc) =>
-    float mkS = na
-    float mkU = na
-    float mkD = na
+f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _alertBreak, bool _aa, bool _fix, array<float> _kh, array<float> _kl, array<float> _kc, array<int> _ku, array<float> _ph, array<float> _pl, array<float> _pc, array<int> _pu, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
+    tPrev = time[1]
     if _on
         bool newSess = _sb.any and (not _st.live or _sb.sid != _st.sid)
         bool ended   = _st.live and (not _sb.any or _sb.sid != _st.sid)
@@ -431,15 +498,9 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int 
                 // staly interwal klasyfikacji: ta sama czesc bara, swieca po swiecy
                 if array.size(_ph) > 0
                     for k = 0 to array.size(_ph) - 1
-                        [q1, q2, q3] = f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
-                        mkS := na(q1) ? mkS : q1
-                        mkU := na(q2) ? mkU : q2
-                        mkD := na(q3) ? mkD : q3
+                        f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, array.get(_pu, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
             else if barstate.isconfirmed and not na(_st.pendH)
-                [p1, p2, p3] = f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
-                mkS := p1
-                mkU := p2
-                mkD := p3
+                f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, tPrev, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         // 2) start nowego wystapienia albo aktualizacja sesji trwajacej
         if newSess
             _st.live     := true
@@ -480,17 +541,10 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, color _col, int 
             // barze wykresu jest sprawdzana osobno, w kolejnosci czasu
             if array.size(_kh) > 0
                 for k = 0 to array.size(_kh) - 1
-                    [c1, c2, c3] = f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
-                    mkS := na(c1) ? mkS : c1
-                    mkU := na(c2) ? mkU : c2
-                    mkD := na(c3) ? mkD : c3
+                    f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, array.get(_ku, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         else if barstate.isconfirmed
-            [b1, b2, b3] = f_checkBreaks(_st, high, low, close, bar_index, _name, _col, _hlOn, _fade, _sty, _wid, _faded, _alertBreak)
-            mkS := na(b1) ? mkS : b1
-            mkU := na(b2) ? mkU : b2
-            mkD := na(b3) ? mkD : b3
-    f_capLines(_faded, _fadedKeep)
-    [mkS, mkU, mkD]
+            f_checkBreaks(_st, high, low, close, bar_index, time, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+    0
 
 // =============================================================================
 // FUNKCJA: zdarzenia sesji (open / close) - alerty dla kazdej wlaczonej sesji.
@@ -525,7 +579,7 @@ f_sessEvents(bool _track, bool _alertOn, SessBar _sb, string _name, string _disp
 // =============================================================================
 // FUNKCJA: dopisuje do listy kandydatow poziomy jednego typu sesji.
 // Sesja trwajaca: jej biezacy High/Low (styl "live"). Sesje zamkniete: tylko
-// poziomy nietkniete. Najnowsze wystapienie sesji ma kod bez przedrostka
+// poziomy nietkniete i testowane. Najnowsze wystapienie sesji ma kod bez przedrostka
 // ("EU H"), poprzednie dostaje "p" ("pEU H"), jeszcze starsze "p2", "p3"...
 // =============================================================================
 f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code, color _col, string _sty, string _liveSty, int _wid, string _name, string _tz) =>
@@ -548,10 +602,12 @@ f_addSessLvls(array<Lvl> _a, SessState _st, bool _on, bool _liveOn, string _code
                 pre  = rank == 0 ? "" : rank == 1 ? "p" : "p" + str.tostring(rank)
                 prio = cnt - 1 - i == 0 and not over ? 2 : 11
                 rTip = f_sessDay(rec.sid, _name, _tz)
-                if rec.hKind == 0
-                    array.push(_a, Lvl.new(rec.h, pre + _code + " H", _col, _sty, _wid, prio, rec.hBar, true, rTip))
-                if rec.lKind == 0
-                    array.push(_a, Lvl.new(rec.l, pre + _code + " L", _col, _sty, _wid, prio, rec.lBar, true, rTip))
+                tTip = " · testowany, czeka na potwierdzenie"
+                // poziom testowany (3) wyglada jak nietkniety, rozni sie tylko tooltipem
+                if rec.hKind == 0 or rec.hKind == 3
+                    array.push(_a, Lvl.new(rec.h, pre + _code + " H", _col, _sty, _wid, prio, rec.hBar, true, rTip + (rec.hKind == 3 ? tTip : "")))
+                if rec.lKind == 0 or rec.lKind == 3
+                    array.push(_a, Lvl.new(rec.l, pre + _code + " L", _col, _sty, _wid, prio, rec.lBar, true, rTip + (rec.lKind == 3 ? tTip : "")))
     0
 
 // Opis sesji do tooltipa paska statusu: zasieg jako procent sredniej oraz status
@@ -688,11 +744,12 @@ stockHome = input.bool(true, "Sesje na akcjach: tylko gielda macierzysta", group
 // --- Session High/Low ---
 masterHL     = input.bool(true, "Session High/Low: master ON", group = g_hl)
 liveHL       = input.bool(true, "High/Low trwajacej sesji (live)", group = g_hl, tooltip = "Pokazuje biezacy High/Low sesji, ktora jeszcze trwa (styl 'live'). Od presetu Standard.")
-afterBreakIn = input.string("Usun", "Po przebiciu", options = ["Usun", "Wygas"], group = g_hl, tooltip = "Co dzieje sie z poziomem High/Low zamknietej sesji, gdy cena go przebije. 'Usun': linia i etykieta znikaja, na swiecy przebicia zostaje maly znacznik. 'Wygas': zostaje ucieta, mocno przygaszona linia od swiecy ekstremum do swiecy przebicia, bez etykiety.")
+afterBreakIn = input.string("Slad + znacznik", "Po przebiciu", options = ["Slad + znacznik", "Tylko znacznik", "Usun"], group = g_hl, tooltip = "Co zostaje na wykresie, gdy cena przebije High/Low zamknietej sesji. 'Slad + znacznik': przygaszona linia poziomu od swiecy, ktora zrobila High/Low, do swiecy przebicia, a na jej koncu znacznik. 'Tylko znacznik': sam znacznik na swiecy przebicia. 'Usun': poziom znika bez sladu.")
 keepDays     = input.int(1, "Trzymaj nieprzebite poziomy z X poprzednich sesji", minval = 1, maxval = 5, group = g_hl, tooltip = "Liczone osobno dla kazdego typu sesji. 1 = tylko ostatnia zamknieta sesja (plus sesja trwajaca). 2 = dodatkowo nieprzebite poziomy sesji o jeden dzien starszej, opisane przedrostkiem 'p' (np. 'pEU H').")
-fadedKeepN   = input.int(6, "Wygas: ile ucietych linii trzymac", minval = 0, maxval = 50, group = g_hl)
-sweepMark    = input.bool(true, "Znaczniki przebicia", group = g_hl, tooltip = "Krzyzyk = sweep (cena wyszla knotem za poziom i zamknela sie z powrotem). Trojkat = wybicie (swieca zamknela sie za poziomem). Klasyfikacja zapada na zamknieciu swiecy (wykresu albo stalego interwalu z opcji ponizej) i juz sie nie zmienia.")
-brkTfIn      = input.string("swiecy wykresu", "Klasyfikacja przebicia na zamknieciu", options = ["swiecy wykresu", "5m", "15m", "1h"], group = g_hl, tooltip = "Na czyim zamknieciu zapada klasyfikacja sweep / wybicie. 'swiecy wykresu' = jak dotad: ten sam poziom moze byc sweepem na M5 i wybiciem na H1. Staly interwal (5m, 15m, 1h) = klasyfikacja jest taka sama na kazdym interwale wykresu: na wykresie drobniejszym zapada na zamknieciu swiecy stalego interwalu, na grubszym jest liczona z barow 5-minutowych. Bez repaintu. Na jednej swiecy wykresu moze stanac jeden znacznik kazdego rodzaju.")
+mkKeepN      = input.int(6, "Znaczniki przebicia: ile ostatnich", minval = 0, maxval = 50, group = g_hl, tooltip = "Ile ostatnich przebic jest pokazanych na wykresie (znacznik i slad poziomu). 0 = wylacz. ✕ = sweep (knot za poziom, zamkniecie z powrotem, potwierdzony), ▲ / ▼ = wybicie (swieca zamknela sie za poziomem). Szczegoly w tooltipie znacznika.")
+mkCode       = input.bool(true, "Znacznik: kod poziomu", group = g_hl, tooltip = "ON: przy symbolu stoi kod przebitego poziomu, np. '▼ US L'. OFF: sam symbol.")
+confMin      = input.int(15, "Potwierdzenie sweepa (minuty)", minval = 0, step = 5, group = g_hl, tooltip = "Knot za poziom z zamknieciem z powrotem nie jest od razu sweepem: poziom dostaje status 'testowany' i czeka tyle minut. Jesli w tym czasie zadna swieca klasyfikacji nie zamknie sie za poziomem, sweep jest potwierdzony i znacznik staje na swiecy knota. Jesli ktoras zamknie sie za poziomem, jest to wybicie (znacznik na tej swiecy). Minuty sa zaokraglane w gore do pelnych swiec klasyfikacji (15 min przy klasyfikacji 5m = 3 swiece). Alert SWEEP wychodzi dopiero w chwili potwierdzenia. 0 = bez potwierdzenia: sweep zapada od razu na swiecy knota.")
+brkTfIn      = input.string("5m", "Klasyfikacja przebicia na zamknieciu", options = ["swiecy wykresu", "5m", "15m", "1h"], group = g_hl, tooltip = "Na czyim zamknieciu zapada klasyfikacja sweep / wybicie. Staly interwal (5m, 15m, 1h) = klasyfikacja i znaczniki sa takie same na kazdym interwale wykresu: na wykresie drobniejszym decyzja zapada na zamknieciu swiecy stalego interwalu, na grubszym jest liczona z barow 5-minutowych. 'swiecy wykresu' = ten sam poziom moze byc sweepem na M5 i wybiciem na H1. Bez repaintu.")
 avgLen       = input.int(20, "Sredni zasieg sesji z N sesji", minval = 2, maxval = 200, group = g_hl, tooltip = "Procent zasiegu sesji (tooltip paska statusu, pelny panel) porownuje sesje ze srednia z tylu ostatnich ZAMKNIETYCH sesji tego samego typu.")
 hlStyleIn    = input.string("solid", "Styl linii High/Low", options = ["solid", "dashed", "dotted"], group = g_hl)
 liveStyleIn  = input.string("dotted", "Styl linii sesji trwajacej", options = ["solid", "dashed", "dotted"], group = g_hl)
@@ -782,7 +839,7 @@ panelCompact  = input.bool(false, "Pelny panel: wersja kompaktowa", group = g_pa
 // --- Alerty ---
 alertSessions = input.bool(true, "Alerty na open/close sesji", group = g_alert, tooltip = "Open i close kazdej wlaczonej sesji. Format: OLIK | USA OPEN 1530-2200 WAW | NAS100 (okno sesji w strefie wyswietlania).")
 alertCustom   = input.bool(true, "Alerty na kluczowe godziny", group = g_alert, tooltip = "Jesli kluczowa godzina wypada w tej samej minucie co open albo close sesji, wychodzi tylko alert sesji.")
-alertHLBreak  = input.bool(true, "Alerty na przebicie session High/Low", group = g_alert, tooltip = "Wychodzi na zamknieciu swiecy, ktora przebila poziom, z klasyfikacja: SWEEP (zamkniecie z powrotem) albo BREAKOUT (zamkniecie za poziomem).")
+alertHLBreak  = input.bool(true, "Alerty na przebicie session High/Low", group = g_alert, tooltip = "BREAKOUT wychodzi na zamknieciu swiecy klasyfikacji, ktora zamknela sie za poziomem. SWEEP wychodzi dopiero w chwili potwierdzenia (po czasie z opcji 'Potwierdzenie sweepa'), a nie na swiecy knota. Tresc alertow bez zmian: OLIK | SWEEP EU LOW 26847.9 | US100.")
 
 // =============================================================================
 // PRZELICZENIE INPUTOW NA STALE
@@ -906,6 +963,7 @@ brkMs  = brkSec * 1000
 kH = array.new<float>()      // swiece stalego interwalu domkniete na tym barze wykresu
 kL = array.new<float>()
 kC = array.new<float>()
+kU = array.new<int>()        // czas poczatku kazdej z tych swiec
 var float kbH  = na          // swieca stalego interwalu w budowie
 var float kbL  = na
 var float kbC  = na
@@ -920,6 +978,7 @@ if brkFix
             array.push(kH, kbH)
             array.push(kL, kbL)
             array.push(kC, kbC)
+            array.push(kU, kbId)
             kbId := na
         if na(kbId)
             kbId := kT
@@ -934,6 +993,7 @@ if brkFix
             array.push(kH, kbH)
             array.push(kL, kbL)
             array.push(kC, kbC)
+            array.push(kU, kbId)
             kbId := na
     else
         nB = array.size(bT)
@@ -944,6 +1004,7 @@ if brkFix
                     array.push(kH, kbH)
                     array.push(kL, kbL)
                     array.push(kC, kbC)
+                    array.push(kU, kbId * brkMs)
                     kbId := na
                 if na(kbId)
                     kbId := idI
@@ -958,12 +1019,19 @@ if brkFix
             array.push(kH, kbH)
             array.push(kL, kbL)
             array.push(kC, kbC)
+            array.push(kU, kbId * brkMs)
             kbId := na
         brkCloses := true
 
+// Jednostka klasyfikacji w sekundach i minutach oraz liczba jednostek potwierdzenia sweepa
+unitSec = brkFix ? brkSec : tfSec
+unitMin = math.max(1, int(unitSec / 60))
+confN   = confMin <= 0 ? 0 : math.max(1, int(math.ceil(confMin * 60 / unitSec)))
+
 // Jednostki klasyfikacji lezace PO koncu sesji w tym barze wykresu (sesja skonczyla sie
 // w polowie bara). Sprawdza je nastepny bar - dopiero wtedy istnieje rekord sesji.
-f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc) =>
+f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc, array<int> _ou) =>
+    array.clear(_ou)
     array.clear(_oh)
     array.clear(_ol)
     array.clear(_oc)
@@ -973,6 +1041,7 @@ f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc) =
                 array.push(_oh, _sb.postH)
                 array.push(_ol, _sb.postL)
                 array.push(_oc, _sb.postC)
+                array.push(_ou, kT)
         else
             int   id0 = na
             float uh  = na
@@ -988,6 +1057,7 @@ f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc) =
                             array.push(_oh, uh)
                             array.push(_ol, ul)
                             array.push(_oc, uc)
+                            array.push(_ou, id0 * brkMs)
                             uh := na
                             ul := na
                         id0 := idP
@@ -998,19 +1068,24 @@ f_postUnits(SessBar _sb, array<float> _oh, array<float> _ol, array<float> _oc) =
                 array.push(_oh, uh)
                 array.push(_ol, ul)
                 array.push(_oc, uc)
+                array.push(_ou, id0 * brkMs)
     0
 var array<float> pAzH = array.new<float>()
 var array<float> pAzL = array.new<float>()
 var array<float> pAzC = array.new<float>()
+var array<int>   pAzU = array.new<int>()
 var array<float> pEuH = array.new<float>()
 var array<float> pEuL = array.new<float>()
 var array<float> pEuC = array.new<float>()
+var array<int>   pEuU = array.new<int>()
 var array<float> pUsH = array.new<float>()
 var array<float> pUsL = array.new<float>()
 var array<float> pUsC = array.new<float>()
+var array<int>   pUsU = array.new<int>()
 var array<float> pGpH = array.new<float>()
 var array<float> pGpL = array.new<float>()
 var array<float> pGpC = array.new<float>()
+var array<int>   pGpU = array.new<int>()
 
 // =============================================================================
 // POZIOMY REFERENCYJNE - request.security (global scope)
@@ -1073,7 +1148,9 @@ var SessState stAz = f_newState()
 var SessState stEu = f_newState()
 var SessState stUs = f_newState()
 var SessState stGp = f_newState()
-var array<line> g_faded = array.new<line>()   // uciete linie trybu "Wygas"
+var array<BrkEvt> g_brk    = array.new<BrkEvt>()   // ostatnie przebicia (najnowsze na koncu)
+var array<label>  g_brkLbl = array.new<label>()    // znaczniki przebic
+var array<line>   g_brkLn  = array.new<line>()     // slady przebitych poziomow
 var array<int>  g_evts  = array.new<int>()    // czasy ostatnich open / close sesji
 
 // Akcje i fundusze: tylko sesja gieldy macierzystej (opcja). Numer sesji: 0 Azja,
@@ -1092,18 +1169,17 @@ onGp = intraday and shGp
 ribbonOn  = intraday and sessStyleIn == "Wstazka"
 outlineOn = sessStyleIn == "Obrys" or sessStyleIn == "Box" or (sessStyleIn == "Wstazka" and presetIn == "Pelny")
 boxFill   = sessStyleIn == "Box"
-fadeOn    = afterBreakIn == "Wygas"
 
-[azMS, azMU, azMD] = f_sessTrack(stAz, onAz, sbAz, lblAzja, colAzja, keepDays, avgLen, outlineOn, boxFill ? color.new(colAzja, boxTransp) : na, sessKeepN, masterHL and hlAzja, fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pAzH, pAzL, pAzC)
-[euMS, euMU, euMD] = f_sessTrack(stEu, onEu, sbEu, lblEU,   colEU,   keepDays, avgLen, outlineOn, boxFill ? color.new(colEU, boxTransp) : na,   sessKeepN, masterHL and hlEU,   fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pEuH, pEuL, pEuC)
-[usMS, usMU, usMD] = f_sessTrack(stUs, onUs, sbUs, lblUSA,  colUSA,  keepDays, avgLen, outlineOn, boxFill ? color.new(colUSA, boxTransp) : na,  sessKeepN, masterHL and hlUSA,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pUsH, pUsL, pUsC)
-[gpMS, gpMU, gpMD] = f_sessTrack(stGp, onGp, sbGp, lblGPW,  colGPW,  keepDays, avgLen, outlineOn, boxFill ? color.new(colGPW, boxTransp) : na,  sessKeepN, masterHL and hlGPW,  fadeOn, hlStyle, hlWidth, g_faded, fadedKeepN, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, pGpH, pGpL, pGpC)
+f_sessTrack(stAz, onAz, sbAz, lblAzja, codeAzja, colAzja, keepDays, avgLen, outlineOn, boxFill ? color.new(colAzja, boxTransp) : na, sessKeepN, masterHL and hlAzja, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, kU, pAzH, pAzL, pAzC, pAzU, confN, unitMin, g_brk, tz)
+f_sessTrack(stEu, onEu, sbEu, lblEU, codeEU, colEU, keepDays, avgLen, outlineOn, boxFill ? color.new(colEU, boxTransp) : na, sessKeepN, masterHL and hlEU, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, kU, pEuH, pEuL, pEuC, pEuU, confN, unitMin, g_brk, tz)
+f_sessTrack(stUs, onUs, sbUs, lblUSA, codeUSA, colUSA, keepDays, avgLen, outlineOn, boxFill ? color.new(colUSA, boxTransp) : na, sessKeepN, masterHL and hlUSA, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, kU, pUsH, pUsL, pUsC, pUsU, confN, unitMin, g_brk, tz)
+f_sessTrack(stGp, onGp, sbGp, lblGPW, codeGPW, colGPW, keepDays, avgLen, outlineOn, boxFill ? color.new(colGPW, boxTransp) : na, sessKeepN, masterHL and hlGPW, alertHLBreak, autoAnchor, brkFix, kH, kL, kC, kU, pGpH, pGpL, pGpC, pGpU, confN, unitMin, g_brk, tz)
 
 // czesc tego bara lezaca po koncu sesji - do sprawdzenia przez nastepny bar
-f_postUnits(sbAz, pAzH, pAzL, pAzC)
-f_postUnits(sbEu, pEuH, pEuL, pEuC)
-f_postUnits(sbUs, pUsH, pUsL, pUsC)
-f_postUnits(sbGp, pGpH, pGpL, pGpC)
+f_postUnits(sbAz, pAzH, pAzL, pAzC, pAzU)
+f_postUnits(sbEu, pEuH, pEuL, pEuC, pEuU)
+f_postUnits(sbUs, pUsH, pUsL, pUsC, pUsU)
+f_postUnits(sbGp, pGpH, pGpL, pGpC, pGpU)
 
 // Alerty open / close dla kazdej wlaczonej sesji (nazwy stale: AZJA, EU, USA, GPW)
 f_sessEvents(onAz, alertSessions, sbAz, "AZJA", tz, tzTag, g_evts)
@@ -1111,16 +1187,54 @@ f_sessEvents(onEu, alertSessions, sbEu, "EU",   tz, tzTag, g_evts)
 f_sessEvents(onUs, alertSessions, sbUs, "USA",  tz, tzTag, g_evts)
 f_sessEvents(onGp, alertSessions, sbGp, "GPW",  tz, tzTag, g_evts)
 
-// --- Znaczniki przebicia: krzyzyk = sweep, trojkat = wybicie (kolor sesji) ---
-mkSweep = not sweepMark ? na : not na(usMS) ? usMS : not na(euMS) ? euMS : not na(gpMS) ? gpMS : azMS
-mkSwCol = not na(usMS) ? colUSA : not na(euMS) ? colEU : not na(gpMS) ? colGPW : colAzja
-mkUp    = not sweepMark ? na : not na(usMU) ? usMU : not na(euMU) ? euMU : not na(gpMU) ? gpMU : azMU
-mkUpCol = not na(usMU) ? colUSA : not na(euMU) ? colEU : not na(gpMU) ? colGPW : colAzja
-mkDn    = not sweepMark ? na : not na(usMD) ? usMD : not na(euMD) ? euMD : not na(gpMD) ? gpMD : azMD
-mkDnCol = not na(usMD) ? colUSA : not na(euMD) ? colEU : not na(gpMD) ? colGPW : colAzja
-plotshape(mkSweep, "Sweep (zdjecie plynnosci)", shape.xcross,       location.absolute, mkSwCol, size = size.tiny, display = display.pane)
-plotshape(mkUp,    "Wybicie gora",              shape.triangleup,   location.absolute, mkUpCol, size = size.tiny, display = display.pane)
-plotshape(mkDn,    "Wybicie dolem",             shape.triangledown, location.absolute, mkDnCol, size = size.tiny, display = display.pane)
+// --- Znaczniki przebicia i slady przebitych poziomow (ostatnie mkKeepN przebic) ---
+// ✕ = sweep, ▲ / ▼ = wybicie, obok kod poziomu. Slad = przygaszona linia poziomu od
+// swiecy, ktora zrobila High/Low sesji, do swiecy znacznika: znacznik stoi zawsze na
+// koncu linii poziomu, ktory zostal zdjety. Obiekty sa tworzone od nowa na ostatnim barze.
+if barstate.islast
+    f_capLabels(g_brkLbl, 0)
+    f_capLines(g_brkLn, 0)
+    nEv = array.size(g_brk)
+    if afterBreakIn != "Usun" and mkKeepN > 0 and nEv > 0
+        mBar = array.new<int>()       // jeden znacznik na swiece i strone (nad / pod)
+        mHi  = array.new<bool>()
+        mKd  = array.new<int>()
+        mTx  = array.new<string>()
+        mTp  = array.new<string>()
+        mCl  = array.new<color>()
+        for i = math.max(0, nEv - mkKeepN) to nEv - 1
+            e = array.get(g_brk, i)
+            if bar_index - e.bar <= 4999
+                if afterBreakIn == "Slad + znacznik"
+                    array.push(g_brkLn, line.new(math.max(e.originBar, bar_index - 4999), e.lvl, e.bar, e.lvl, xloc = xloc.bar_index, color = color.new(e.col, 70), style = hlStyle, width = hlWidth))
+                sym = e.kind == 1 ? "✕" : e.isHigh ? "▲" : "▼"
+                tip = (e.kind == 1 ? "Sweep" : "Wybicie") + " · " + (e.isHigh ? "High" : "Low") + " sesji " + e.sessTxt + " · poziom " + f_px(e.lvl) + (e.kind == 1 ? " · knot " : " · zamknięcie ") + f_px(e.x)
+                if e.kind == 1 and e.mins > 0
+                    tip += " · potwierdzony po " + str.tostring(e.mins) + " min"
+                if e.kind == 2 and e.afterTest
+                    tip += " · " + str.tostring(e.mins) + " min po teście"
+                int pos = -1
+                nM = array.size(mBar)
+                if nM > 0
+                    for k = 0 to nM - 1
+                        if array.get(mBar, k) == e.bar and array.get(mHi, k) == e.isHigh
+                            pos := k
+                if pos < 0
+                    array.push(mBar, e.bar)
+                    array.push(mHi, e.isHigh)
+                    array.push(mKd, e.kind)
+                    array.push(mTx, mkCode ? sym + " " + e.code : sym)
+                    array.push(mTp, tip)
+                    array.push(mCl, e.col)
+                else
+                    bool other = e.kind != array.get(mKd, pos)
+                    array.set(mTx, pos, array.get(mTx, pos) + (mkCode ? " · " + (other ? sym + " " : "") + e.code : other ? " " + sym : ""))
+                    array.set(mTp, pos, array.get(mTp, pos) + "\n" + tip)
+        nMk = array.size(mBar)
+        if nMk > 0
+            for k = 0 to nMk - 1
+                bool up = array.get(mHi, k)
+                array.push(g_brkLbl, label.new(array.get(mBar, k), close, array.get(mTx, k), xloc = xloc.bar_index, yloc = up ? yloc.abovebar : yloc.belowbar, style = up ? label.style_label_down : label.style_label_up, color = color.new(color.black, 100), textcolor = array.get(mCl, k), size = size.tiny, tooltip = array.get(mTp, k)))
 
 // --- Cash close USA: zamkniecie ostatniej zakonczonej sesji regularnej ---
 // Liczone z godzin sesji USA niezaleznie od tego, czy sesja USA jest pokazywana.
