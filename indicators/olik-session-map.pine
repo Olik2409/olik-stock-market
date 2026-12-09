@@ -1,6 +1,6 @@
 //@version=6
 // =============================================================================
-// OLIK Session Map v14.1
+// OLIK Session Map v14.2
 // -----------------------------------------------------------------------------
 // Mapa sesji i plynnosci. Odpowiada na trzy pytania:
 //   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + panel.
@@ -94,8 +94,6 @@ type SessRec
     int   lPendT   = na
     int   lPendN   = 0
     float lPendX   = na
-    float hPendE   = na     // high swiecy wykresu z knotem (do odsuniecia wstazki od znacznika)
-    float lPendE   = na     // low swiecy wykresu z knotem
 
 // Stan jednego typu sesji (Azja / EU / USA / GPW)
 type SessState
@@ -131,7 +129,7 @@ type BrkEvt
     int    originBar        // swieca, ktora zrobila High/Low sesji
     bool   afterTest        // wybicie poziomu, ktory byl wczesniej testowany
     int    mins             // sweep: minuty potwierdzenia; wybicie po tescie: minuty od testu
-    float  barX = na        // ekstremum swiecy wykresu, na ktorej stoi znacznik (high albo low)
+    int    testBar = na     // wybicie po tescie: swieca testu (knota)
 
 // Odcinek wstazki: jedno wystapienie sesji (albo fazy rozszerzonej USA) w swoim torze
 type RibSeg
@@ -384,7 +382,7 @@ f_brkPush(array<BrkEvt> _evts, BrkEvt _e) =>
 //     do swiecy knota. Jednostka z knotem nie liczy sie do _confN.
 // Przebicia trafiaja do _evts; alert wychodzi w chwili decyzji.
 // =============================================================================
-f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, float _bl, int _t, string _name, string _code, color _col, bool _hlOn, bool _alertBreak, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
+f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, string _name, string _code, color _col, bool _hlOn, bool _alertBreak, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
     cnt = array.size(_st.done)
     if cnt > 0
         for i = 0 to cnt - 1
@@ -400,7 +398,6 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, 
                     rec.hPendT   := _t
                     rec.hPendX   := _h
                     rec.hPendN   := 0
-                    rec.hPendE   := _bh
                     if _confN <= 0
                         evH := 1
                     else
@@ -418,7 +415,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, 
                 int  minH = not aftH ? 0 : evH == 2 ? (rec.hPendN + 1) * _unitMin : rec.hPendN * _unitMin
                 rec.hKind := evH
                 if _hlOn
-                    f_brkPush(_evts, BrkEvt.new(evH == 1 ? rec.hPendBar : _bar, evH == 1 ? rec.hPendT : _t, rec.h, evH == 1 ? rec.hPendX : _c, evH, true, _code + " H", f_sessDay(rec.sid, _name, _tz), _col, rec.hBar, aftH, minH, evH == 1 ? rec.hPendE : _bh))
+                    f_brkPush(_evts, BrkEvt.new(evH == 1 ? rec.hPendBar : _bar, evH == 1 ? rec.hPendT : _t, rec.h, evH == 1 ? rec.hPendX : _c, evH, true, _code + " H", f_sessDay(rec.sid, _name, _tz), _col, rec.hBar, aftH, minH, aftH and evH == 2 ? rec.hPendBar : na))
                     if _alertBreak
                         alert("OLIK | " + (evH == 1 ? "SWEEP " : "BREAKOUT ") + _name + " HIGH " + str.tostring(rec.h, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
             // ---- Low ----
@@ -432,7 +429,6 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, 
                     rec.lPendT   := _t
                     rec.lPendX   := _l
                     rec.lPendN   := 0
-                    rec.lPendE   := _bl
                     if _confN <= 0
                         evL := 1
                     else
@@ -450,7 +446,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, 
                 int  minL = not aftL ? 0 : evL == 2 ? (rec.lPendN + 1) * _unitMin : rec.lPendN * _unitMin
                 rec.lKind := evL
                 if _hlOn
-                    f_brkPush(_evts, BrkEvt.new(evL == 1 ? rec.lPendBar : _bar, evL == 1 ? rec.lPendT : _t, rec.l, evL == 1 ? rec.lPendX : _c, evL, false, _code + " L", f_sessDay(rec.sid, _name, _tz), _col, rec.lBar, aftL, minL, evL == 1 ? rec.lPendE : _bl))
+                    f_brkPush(_evts, BrkEvt.new(evL == 1 ? rec.lPendBar : _bar, evL == 1 ? rec.lPendT : _t, rec.l, evL == 1 ? rec.lPendX : _c, evL, false, _code + " L", f_sessDay(rec.sid, _name, _tz), _col, rec.lBar, aftL, minL, aftL and evL == 2 ? rec.lPendBar : na))
                     if _alertBreak
                         alert("OLIK | " + (evL == 1 ? "SWEEP " : "BREAKOUT ") + _name + " LOW " + str.tostring(rec.l, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
     0
@@ -466,8 +462,6 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, 
 // =============================================================================
 f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _alertBreak, bool _aa, bool _fix, array<float> _kh, array<float> _kl, array<float> _kc, array<int> _ku, array<float> _ph, array<float> _pl, array<float> _pc, array<int> _pu, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
     tPrev = time[1]
-    hPrev = high[1]
-    lPrev = low[1]
     if _on
         bool newSess = _sb.any and (not _st.live or _sb.sid != _st.sid)
         bool ended   = _st.live and (not _sb.any or _sb.sid != _st.sid)
@@ -492,9 +486,9 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, co
                 // staly interwal klasyfikacji: ta sama czesc bara, swieca po swiecy
                 if array.size(_ph) > 0
                     for k = 0 to array.size(_ph) - 1
-                        f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, hPrev, lPrev, array.get(_pu, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                        f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, array.get(_pu, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
             else if barstate.isconfirmed and not na(_st.pendH)
-                f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, hPrev, lPrev, tPrev, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, tPrev, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         // 2) start nowego wystapienia albo aktualizacja sesji trwajacej
         if newSess
             _st.live     := true
@@ -535,9 +529,9 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, co
             // barze wykresu jest sprawdzana osobno, w kolejnosci czasu
             if array.size(_kh) > 0
                 for k = 0 to array.size(_kh) - 1
-                    f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, high, low, array.get(_ku, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                    f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, array.get(_ku, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         else if barstate.isconfirmed
-            f_checkBreaks(_st, high, low, close, bar_index, high, low, time, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+            f_checkBreaks(_st, high, low, close, bar_index, time, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
     0
 
 // =============================================================================
@@ -683,7 +677,7 @@ accentCol      = input.color(#00E5FF, "Kolor akcentu (panel)", group = g_view, t
 sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: os czasu pod swiecami, jeden cienki tor na sesje (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
 boxTransp   = input.int(94, "Box: przezroczystosc wypelnienia", minval = 92, maxval = 100, group = g_sess)
 sessKeepN   = input.int(2, "Obrys / Box: ile sesji kazdego typu trzymac", minval = 1, maxval = 20, group = g_sess, tooltip = "Osobny limit dla kazdego typu sesji. Wlaczenie GPW nie wypycha juz Azji z wykresu.")
-laneH       = input.float(0.9, "Wstazka: grubosc toru (% osi cen)", minval = 0.3, maxval = 4, step = 0.1, group = g_sess, tooltip = "Kazda pokazywana sesja ma wlasny tor (od gory: AZJA, EU, USA, GPW). Odstep miedzy torami to polowa grubosci toru.")
+laneH       = input.float(1.1, "Wstazka: grubosc toru (% osi cen)", minval = 0.3, maxval = 4, step = 0.1, group = g_sess, tooltip = "Kazda pokazywana sesja ma wlasny tor (od gory: AZJA, EU, USA, GPW). Odstep miedzy torami to polowa grubosci toru.")
 ribRails    = input.bool(true, "Wstazka: szyny torow", group = g_sess, tooltip = "Cienka szara linia pod kazdym torem, zeby pusty tor tez byl czytelny.")
 ribNow      = input.bool(true, "Wstazka: znacznik teraz", group = g_sess, tooltip = "Pionowa linia w kolorze akcentu przez wszystkie tory, w biezacej chwili.")
 ribCapIn    = input.string("Nazwa i godziny", "Wstazka: podpisy pod torami", options = ["Nazwa i godziny", "Nazwa", "Brak"], group = g_sess, tooltip = "Jeden rzad podpisow pod torami, na starcie kazdej sesji, np. 'EU 09:00–17:30' (godziny w strefie wyswietlania). Podpis pojawia sie tylko tam, gdzie sie miesci; gdy nie miesci sie pelny, zostaje sama nazwa.")
@@ -1163,51 +1157,6 @@ f_brkTip(BrkEvt _e) =>
         tip += " · " + str.tostring(_e.mins) + " min po teście"
     tip
 
-// --- Znaczniki przebicia i slady przebitych poziomow (ostatnie mkKeepN przebic) ---
-// ✕ = sweep, ▲ / ▼ = wybicie, obok kod poziomu. Slad = przygaszona linia poziomu od
-// swiecy, ktora zrobila High/Low sesji, do swiecy znacznika: znacznik stoi zawsze na
-// koncu linii poziomu, ktory zostal zdjety. Obiekty sa tworzone od nowa na ostatnim barze.
-if barstate.islast
-    f_capLabels(g_brkLbl, 0)
-    f_capLines(g_brkLn, 0)
-    nEv = array.size(g_brk)
-    if afterBreakIn != "Usun" and mkKeepN > 0 and nEv > 0
-        mBar = array.new<int>()       // jeden znacznik na swiece i strone (nad / pod)
-        mHi  = array.new<bool>()
-        mKd  = array.new<int>()
-        mTx  = array.new<string>()
-        mTp  = array.new<string>()
-        mCl  = array.new<color>()
-        for i = math.max(0, nEv - mkKeepN) to nEv - 1
-            e = array.get(g_brk, i)
-            if bar_index - e.bar <= 4999
-                if afterBreakIn == "Slad + znacznik"
-                    array.push(g_brkLn, line.new(math.max(e.originBar, bar_index - 4999), e.lvl, e.bar, e.lvl, xloc = xloc.bar_index, color = color.new(e.col, 70), style = hlStyle, width = hlWidth))
-                sym = e.kind == 1 ? "✕" : e.isHigh ? "▲" : "▼"
-                tip = f_brkTip(e)
-                int pos = -1
-                nM = array.size(mBar)
-                if nM > 0
-                    for k = 0 to nM - 1
-                        if array.get(mBar, k) == e.bar and array.get(mHi, k) == e.isHigh
-                            pos := k
-                if pos < 0
-                    array.push(mBar, e.bar)
-                    array.push(mHi, e.isHigh)
-                    array.push(mKd, e.kind)
-                    array.push(mTx, mkCode ? sym + " " + e.code : sym)
-                    array.push(mTp, tip)
-                    array.push(mCl, e.col)
-                else
-                    bool other = e.kind != array.get(mKd, pos)
-                    array.set(mTx, pos, array.get(mTx, pos) + (mkCode ? " · " + (other ? sym + " " : "") + e.code : other ? " " + sym : ""))
-                    array.set(mTp, pos, array.get(mTp, pos) + "\n" + tip)
-        nMk = array.size(mBar)
-        if nMk > 0
-            for k = 0 to nMk - 1
-                bool up = array.get(mHi, k)
-                array.push(g_brkLbl, label.new(array.get(mBar, k), close, array.get(mTx, k), xloc = xloc.bar_index, yloc = up ? yloc.abovebar : yloc.belowbar, style = up ? label.style_label_down : label.style_label_up, color = color.new(color.black, 100), textcolor = array.get(mCl, k), size = size.tiny, tooltip = array.get(mTp, k)))
-
 // --- Cash close USA: zamkniecie ostatniej zakonczonej sesji regularnej ---
 // Liczone z godzin sesji USA niezaleznie od tego, czy sesja USA jest pokazywana.
 var float ccVal = na
@@ -1298,7 +1247,10 @@ dayStartLast = timestamp(tz, year(last_bar_time, tz), month(last_bar_time, tz), 
 var float visHi   = na
 var float visLo   = na
 var int   visBars = 0
+var int   visB1   = na      // numer pierwszej widocznej swiecy
 if time >= visL and time <= visR
+    if na(visB1)
+        visB1 := bar_index
     visHi   := na(visHi) ? high : math.max(visHi, high)
     visLo   := na(visLo) ? low  : math.min(visLo, low)
     visBars += 1
@@ -1636,23 +1588,90 @@ if barstate.islast
                 array.push(g_lvlLines, line.new(xCol, array.get(gP, k), xCol + 2, array.get(gY, k), xloc = xloc.bar_index, color = array.get(gCol, k), style = line.style_solid, width = 1))
                 array.push(g_lvlLabels, label.new(xCol + 2, array.get(gY, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
 
-    // --- 7) pod swiecami: wstazka sesji (tory) ---
+    // --- 7) znaczniki przebic, slady poziomow i wstazka sesji ---
     rSpan  = rHi - rLo
     rowPad = rSpan * 0.015
     // szerokosc jednego znaku w swiecach: ostroznie 1 znak = 1% widocznych swiec
     chW = visOk and visBars > 0 ? math.max(0.5, visBars / 100.0) : 1.5
+
+    // Znaczniki przebic (ostatnie mkKeepN przebic): ✕ = sweep, ▲ / ▼ = wybicie, obok kod
+    // poziomu. Napis stoi przy poziomie, na lewo od swiecy przebicia: od swiecy, ktora
+    // zrobila High/Low, do swiecy przebicia zadna swieca nie wyszla za poziom, wiec ten
+    // pas jest wolny od swiec. Napis High lezy nad poziomem, napis Low pod poziomem,
+    // i konczy sie o jedna swiece przed przebiciem (przy wybiciu po tescie: przed testem).
+    // Slad = przygaszona linia poziomu od swiecy High/Low sesji do swiecy przebicia.
+    f_capLabels(g_brkLbl, 0)
+    f_capLines(g_brkLn, 0)
+    mX  = array.new<int>()        // kotwica: swieca, przy ktorej konczy sie napis
+    mY  = array.new<float>()      // poziom
+    mHi = array.new<bool>()
+    mKd = array.new<int>()
+    mTx = array.new<string>()
+    mTp = array.new<string>()
+    mCl = array.new<color>()
+    mVs = array.new<bool>()       // w widocznym oknie
+    nEv = array.size(g_brk)
+    if afterBreakIn != "Usun" and mkKeepN > 0 and nEv > 0
+        for i = math.max(0, nEv - mkKeepN) to nEv - 1
+            e = array.get(g_brk, i)
+            if bar_index - e.bar <= 4999
+                if afterBreakIn == "Slad + znacznik"
+                    array.push(g_brkLn, line.new(math.max(e.originBar, bar_index - 4999), e.lvl, e.bar, e.lvl, xloc = xloc.bar_index, color = color.new(e.col, 70), style = hlStyle, width = hlWidth))
+                sym = e.kind == 1 ? "✕" : e.isHigh ? "▲" : "▼"
+                array.push(mX, math.max((e.afterTest and not na(e.testBar) ? e.testBar : e.bar) - 1, bar_index - 4999))
+                array.push(mY, e.lvl)
+                array.push(mHi, e.isHigh)
+                array.push(mKd, e.kind)
+                array.push(mTx, mkCode ? sym + " " + e.code : sym)
+                array.push(mTp, f_brkTip(e))
+                array.push(mCl, e.col)
+                array.push(mVs, na(visL) or e.t >= visL)
+        // Laczenie: znaczniki tej samej strony, ktorych kotwice leza blizej niz szerokosc
+        // napisu, a poziomy blizej niz wysokosc etykiety, daja jeden napis na wczesniejszej
+        // kotwicy i dalszym poziomie. Powtarzane, az nic sie nie laczy.
+        bool mrg = true
+        while mrg
+            mrg := false
+            nM = array.size(mX)
+            if nM > 1
+                for a = 0 to nM - 2
+                    for b = a + 1 to nM - 1
+                        if not mrg and array.get(mHi, a) == array.get(mHi, b)
+                            wTx = (math.max(str.length(array.get(mTx, a)), str.length(array.get(mTx, b))) + 1) * chW
+                            if math.abs(array.get(mX, a) - array.get(mX, b)) <= wTx and math.abs(array.get(mY, a) - array.get(mY, b)) < lblH
+                                bool   other = array.get(mKd, a) != array.get(mKd, b)
+                                string tB    = array.get(mTx, b)
+                                string piece = mkCode ? (other ? tB : str.substring(tB, 2)) : (other ? tB : "")
+                                array.set(mTx, a, array.get(mTx, a) + (piece == "" ? "" : (mkCode ? " · " : " ") + piece))
+                                array.set(mTp, a, array.get(mTp, a) + "\n" + array.get(mTp, b))
+                                array.set(mX, a, math.min(array.get(mX, a), array.get(mX, b)))
+                                array.set(mY, a, array.get(mHi, a) ? math.max(array.get(mY, a), array.get(mY, b)) : math.min(array.get(mY, a), array.get(mY, b)))
+                                array.set(mVs, a, array.get(mVs, a) or array.get(mVs, b))
+                                array.remove(mX, b)
+                                array.remove(mY, b)
+                                array.remove(mHi, b)
+                                array.remove(mKd, b)
+                                array.remove(mTx, b)
+                                array.remove(mTp, b)
+                                array.remove(mCl, b)
+                                array.remove(mVs, b)
+                                mrg := true
+        nMk = array.size(mX)
+        if nMk > 0
+            for k = 0 to nMk - 1
+                array.push(g_brkLbl, label.new(array.get(mX, k), array.get(mY, k), array.get(mTx, k), xloc = xloc.bar_index, yloc = yloc.price, style = array.get(mHi, k) ? label.style_label_lower_right : label.style_label_upper_right, color = color.new(color.black, 100), textcolor = array.get(mCl, k), size = 8, tooltip = array.get(mTp, k)))
+
     if nL > 0
         bool  capOn  = ribCapIn != "Brak"
         float zoneH  = blockH + (capOn ? 1.2 * lblH : 0.0)
         float topPad = ribRight ? lblH / 2 : 0.0
         // Ostateczna korekta gornej krawedzi bloku w dol:
-        // a) pod znaczniki przebicia stojace pod swiecami,
-        nEvR = array.size(g_brk)
-        if afterBreakIn != "Usun" and mkKeepN > 0 and nEvR > 0
-            for i = math.max(0, nEvR - mkKeepN) to nEvR - 1
-                eR = array.get(g_brk, i)
-                if not eR.isHigh and not na(eR.barX) and (na(visL) or eR.t >= visL)
-                    yTop := math.min(yTop, eR.barX - 2.2 * lblH)
+        // a) pod napisy znacznikow Low (leza pod swoim poziomem),
+        nMd = array.size(mX)
+        if nMd > 0
+            for k = 0 to nMd - 1
+                if not array.get(mHi, k) and array.get(mVs, k)
+                    yTop := math.min(yTop, array.get(mY, k) - 1.3 * lblH)
         // b) pod kazda linie poziomu i kazda etykiete poziomu, ktora wpadlaby w strefe
         //    bloku z podpisami (od najwyzszej ceny w dol)
         obst = array.copy(px)
@@ -1727,7 +1746,11 @@ if barstate.islast
                             array.push(rC, cS)
                             array.push(rB, true)
                     else
-                        array.push(g_ribBoxes, box.new(sg.x1, yt, sg.x2, yb, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(cS, today ? 45 : 72)))
+                        // sesja zakonczona: hierarchia grubosci, kolor czysty. Dzisiejsza ma 55%
+                        // wysokosci toru, z poprzednich dni 35%, obie wysrodkowane w torze.
+                        hSeg = hL * (today ? 0.55 : 0.35)
+                        yMid = (yt + yb) / 2
+                        array.push(g_ribBoxes, box.new(sg.x1, yMid + hSeg / 2, sg.x2, yMid - hSeg / 2, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(cS, today ? 25 : 50)))
         // zapowiedz najblizszej sesji (otwarcie w ciagu 12 h): kreskowany obrys
         int nxSess = -1
         int nxOpen = na
@@ -1765,16 +1788,21 @@ if barstate.islast
             int nCap  = 0
             for j = 0 to nSeg - 1
                 sc = array.get(segs, array.get(cOrd, j))
-                if array.get(laneOf, sc.sess) >= 0 and nCap < 60
+                // podpis stoi na starcie odcinka, a gdy start jest poza ekranem - przy lewej
+                // krawedzi widocznego okna (o ile odcinek jest widoczny)
+                bool cut  = not na(visL) and sc.x1 < visL
+                int  capX = cut ? visL : sc.x1
+                int  capB = cut ? nz(visB1, sc.b1) : sc.b1
+                if array.get(laneOf, sc.sess) >= 0 and nCap < 60 and (not cut or sc.x2 > visL)
                     nm    = sc.kind == 0 ? array.get(sNames, sc.sess) : sc.kind == 6 ? "pre" : sc.kind == 7 ? "post" : "noc"
                     full  = sc.kind == 0 and ribCapIn == "Nazwa i godziny" and not na(sc.pe) ? nm + " " + str.format_time(sc.sid, "HH:mm", tz) + "–" + str.format_time(sc.pe, "HH:mm", tz) : nm
-                    space = nextB - sc.b1
+                    space = nextB - capB
                     tx    = (str.length(full) + 1) * chW <= space ? full : (str.length(nm) + 1) * chW <= space ? nm : ""
                     if tx != ""
                         bool tdy = sc.x1 >= dayStartLast
                         cC = sc.kind == 0 ? array.get(sCols, sc.sess) : colUSA
-                        array.push(g_ribLbl, label.new(sc.x1, yCap, tx, xloc = xloc.bar_time, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = color.new(cC, tdy ? 0 : 50), size = 8, text_formatting = sc.live ? text.format_bold : text.format_none))
-                        nextB := sc.b1
+                        array.push(g_ribLbl, label.new(capX, yCap, tx, xloc = xloc.bar_time, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = color.new(cC, tdy ? 0 : 50), size = 8, text_formatting = sc.live ? text.format_bold : text.format_none))
+                        nextB := capB
                         nCap  += 1
         // podpisy po prawej, w kolumnie etykiet, na wysokosci swoich torow
         nR = array.size(rY)
