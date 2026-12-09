@@ -29,6 +29,8 @@ odsunięcie, nowy input `Panel: ramka`). Kolejność inputów się zmieniła.
   napis leży w pasie wolnym od świec i późniejsze świece go nie przykrywają. Napis High
   jest nad poziomem, napis Low pod poziomem; kończy się o jedną świecę przed przebiciem
   (przy wybiciu po teście: przed świecą testu). Tekst, tooltip i ślad poziomu bez zmian.
+  Gdy napis jest dłuższy niż wolny pas (sięga przed świecę High/Low sesji, zwykle na
+  H1), odsuwa się w pionie za skrajną świecę spod napisu; ślad dalej pokazuje poziom.
 - **Łączenie znaczników.** Znaczniki tej samej strony, których kotwice leżą bliżej niż
   szerokość napisu, a poziomy bliżej niż wysokość etykiety, dają jeden napis, np.
   `▲ AS H · EU H · US H`, na najwcześniejszej kotwicy.

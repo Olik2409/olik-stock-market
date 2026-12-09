@@ -1659,6 +1659,16 @@ if barstate.islast
                                 mrg := true
         nMk = array.size(mX)
         if nMk > 0
+            // Gdy napis jest dluzszy niz wolny pas (siega przed swiece High/Low sesji, gdzie
+            // cena mogla byc dalej niz poziom), odsun go za skrajna swiece spod napisu.
+            for k = 0 to nMk - 1
+                int   wMk = int(math.ceil((str.length(array.get(mTx, k)) + 1) * chW))
+                float ext = array.get(mY, k)
+                for bMk = array.get(mX, k) - wMk to array.get(mX, k)
+                    int off = bar_index - bMk
+                    if off >= 0 and off <= 4990
+                        ext := array.get(mHi, k) ? math.max(ext, high[off]) : math.min(ext, low[off])
+                array.set(mY, k, ext)
             for k = 0 to nMk - 1
                 array.push(g_brkLbl, label.new(array.get(mX, k), array.get(mY, k), array.get(mTx, k), xloc = xloc.bar_index, yloc = yloc.price, style = array.get(mHi, k) ? label.style_label_lower_right : label.style_label_upper_right, color = color.new(color.black, 100), textcolor = array.get(mCl, k), size = 8, tooltip = array.get(mTp, k)))
 
@@ -2186,3 +2196,7 @@ if panelModeIn != "Brak" and barstate.islast
         if padOn and pBot
             table.cell(panel, 0, r + 1, "", bgcolor = color.new(color.black, 100), height = barTopPad)
             table.merge_cells(panel, 0, r + 1, 3, r + 1)
+
+// Historia High/Low dla napisow znacznikow (sprawdzenie swiec pod napisem)
+max_bars_back(high, 5000)
+max_bars_back(low, 5000)
