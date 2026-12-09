@@ -1,6 +1,6 @@
 //@version=6
 // =============================================================================
-// OLIK Session Map v14.0
+// OLIK Session Map v14.1
 // -----------------------------------------------------------------------------
 // Mapa sesji i plynnosci. Odpowiada na trzy pytania:
 //   1. Ktora sesja trwa i co nastepne  -> wstazka sesji + panel.
@@ -21,9 +21,10 @@
 //     i polaczone z koncem linii cienkim lacznikiem; kolejnosc etykiet to zawsze
 //     kolejnosc cen. Wspolna etykiete dostaja tylko poziomy na tej samej cenie.
 //   - Poziomy dalsze niz K x ADR od ceny nie sa rysowane.
-//   - Pod swiecami: wstazka sesji (pasek z nazwa sesji) w jednym rzedzie, 3%
-//     zakresu widocznych swiec pod najnizszym widocznym low. Sesja trwajaca ma
-//     obrys pozostalego czasu do planowanego konca.
+//   - Pod swiecami: wstazka sesji jako os czasu, jeden cienki tor na sesje.
+//     Sesja trwajaca jest wypelniona do znacznika "teraz", dalej ma kropkowany
+//     obrys do planowanego konca; najblizsza sesja jest zapowiedziana obrysem
+//     kreskowanym. Blok torow schodzi pod znaczniki przebic i etykiety poziomow.
 //   - Panel "OLIK Session Map": sesja, nastepne otwarcie, ADR, zasieg sesji,
 //     dzien, tydzien, poziom nad i pod cena, ostatnie przebicie, bilans sesji.
 //   - Preset widoku (Minimal / Standard / Pelny / Wlasny) decyduje, ile warstw
@@ -93,6 +94,8 @@ type SessRec
     int   lPendT   = na
     int   lPendN   = 0
     float lPendX   = na
+    float hPendE   = na     // high swiecy wykresu z knotem (do odsuniecia wstazki od znacznika)
+    float lPendE   = na     // low swiecy wykresu z knotem
 
 // Stan jednego typu sesji (Azja / EU / USA / GPW)
 type SessState
@@ -128,6 +131,18 @@ type BrkEvt
     int    originBar        // swieca, ktora zrobila High/Low sesji
     bool   afterTest        // wybicie poziomu, ktory byl wczesniej testowany
     int    mins             // sweep: minuty potwierdzenia; wybicie po tescie: minuty od testu
+    float  barX = na        // ekstremum swiecy wykresu, na ktorej stoi znacznik (high albo low)
+
+// Odcinek wstazki: jedno wystapienie sesji (albo fazy rozszerzonej USA) w swoim torze
+type RibSeg
+    int  x1                 // czas pierwszej swiecy
+    int  x2                 // koniec ostatniej swiecy
+    int  b1                 // numer pierwszej swiecy
+    int  sess               // tor: 0 Azja, 1 EU, 2 USA, 3 GPW
+    int  kind               // 0 sesja, 6 pre-market, 7 post-market, 8 sesja nocna
+    int  sid                // poczatek wystapienia sesji (dla faz: kod fazy)
+    int  pe                 // planowany koniec sesji
+    bool live = false       // sesja trwa (ustawiane przy rysowaniu)
 
 // Poziom w kolumnie przy prawej krawedzi
 type Lvl
@@ -369,7 +384,7 @@ f_brkPush(array<BrkEvt> _evts, BrkEvt _e) =>
 //     do swiecy knota. Jednostka z knotem nie liczy sie do _confN.
 // Przebicia trafiaja do _evts; alert wychodzi w chwili decyzji.
 // =============================================================================
-f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, string _name, string _code, color _col, bool _hlOn, bool _alertBreak, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
+f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, float _bh, float _bl, int _t, string _name, string _code, color _col, bool _hlOn, bool _alertBreak, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
     cnt = array.size(_st.done)
     if cnt > 0
         for i = 0 to cnt - 1
@@ -385,6 +400,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, str
                     rec.hPendT   := _t
                     rec.hPendX   := _h
                     rec.hPendN   := 0
+                    rec.hPendE   := _bh
                     if _confN <= 0
                         evH := 1
                     else
@@ -402,7 +418,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, str
                 int  minH = not aftH ? 0 : evH == 2 ? (rec.hPendN + 1) * _unitMin : rec.hPendN * _unitMin
                 rec.hKind := evH
                 if _hlOn
-                    f_brkPush(_evts, BrkEvt.new(evH == 1 ? rec.hPendBar : _bar, evH == 1 ? rec.hPendT : _t, rec.h, evH == 1 ? rec.hPendX : _c, evH, true, _code + " H", f_sessDay(rec.sid, _name, _tz), _col, rec.hBar, aftH, minH))
+                    f_brkPush(_evts, BrkEvt.new(evH == 1 ? rec.hPendBar : _bar, evH == 1 ? rec.hPendT : _t, rec.h, evH == 1 ? rec.hPendX : _c, evH, true, _code + " H", f_sessDay(rec.sid, _name, _tz), _col, rec.hBar, aftH, minH, evH == 1 ? rec.hPendE : _bh))
                     if _alertBreak
                         alert("OLIK | " + (evH == 1 ? "SWEEP " : "BREAKOUT ") + _name + " HIGH " + str.tostring(rec.h, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
             // ---- Low ----
@@ -416,6 +432,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, str
                     rec.lPendT   := _t
                     rec.lPendX   := _l
                     rec.lPendN   := 0
+                    rec.lPendE   := _bl
                     if _confN <= 0
                         evL := 1
                     else
@@ -433,7 +450,7 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, str
                 int  minL = not aftL ? 0 : evL == 2 ? (rec.lPendN + 1) * _unitMin : rec.lPendN * _unitMin
                 rec.lKind := evL
                 if _hlOn
-                    f_brkPush(_evts, BrkEvt.new(evL == 1 ? rec.lPendBar : _bar, evL == 1 ? rec.lPendT : _t, rec.l, evL == 1 ? rec.lPendX : _c, evL, false, _code + " L", f_sessDay(rec.sid, _name, _tz), _col, rec.lBar, aftL, minL))
+                    f_brkPush(_evts, BrkEvt.new(evL == 1 ? rec.lPendBar : _bar, evL == 1 ? rec.lPendT : _t, rec.l, evL == 1 ? rec.lPendX : _c, evL, false, _code + " L", f_sessDay(rec.sid, _name, _tz), _col, rec.lBar, aftL, minL, evL == 1 ? rec.lPendE : _bl))
                     if _alertBreak
                         alert("OLIK | " + (evL == 1 ? "SWEEP " : "BREAKOUT ") + _name + " LOW " + str.tostring(rec.l, format.mintick) + " | " + syminfo.ticker, alert.freq_once_per_bar_close)
     0
@@ -449,6 +466,8 @@ f_checkBreaks(SessState _st, float _h, float _l, float _c, int _bar, int _t, str
 // =============================================================================
 f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, color _col, int _keep, int _avgN, bool _boxOn, color _boxBg, int _boxKeep, bool _hlOn, bool _alertBreak, bool _aa, bool _fix, array<float> _kh, array<float> _kl, array<float> _kc, array<int> _ku, array<float> _ph, array<float> _pl, array<float> _pc, array<int> _pu, int _confN, int _unitMin, array<BrkEvt> _evts, string _tz) =>
     tPrev = time[1]
+    hPrev = high[1]
+    lPrev = low[1]
     if _on
         bool newSess = _sb.any and (not _st.live or _sb.sid != _st.sid)
         bool ended   = _st.live and (not _sb.any or _sb.sid != _st.sid)
@@ -473,9 +492,9 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, co
                 // staly interwal klasyfikacji: ta sama czesc bara, swieca po swiecy
                 if array.size(_ph) > 0
                     for k = 0 to array.size(_ph) - 1
-                        f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, array.get(_pu, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                        f_checkBreaks(_st, array.get(_ph, k), array.get(_pl, k), array.get(_pc, k), bar_index - 1, hPrev, lPrev, array.get(_pu, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
             else if barstate.isconfirmed and not na(_st.pendH)
-                f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, tPrev, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                f_checkBreaks(_st, _st.pendH, _st.pendL, _st.pendC, bar_index - 1, hPrev, lPrev, tPrev, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         // 2) start nowego wystapienia albo aktualizacja sesji trwajacej
         if newSess
             _st.live     := true
@@ -516,9 +535,9 @@ f_sessTrack(SessState _st, bool _on, SessBar _sb, string _name, string _code, co
             // barze wykresu jest sprawdzana osobno, w kolejnosci czasu
             if array.size(_kh) > 0
                 for k = 0 to array.size(_kh) - 1
-                    f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, array.get(_ku, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+                    f_checkBreaks(_st, array.get(_kh, k), array.get(_kl, k), array.get(_kc, k), bar_index, high, low, array.get(_ku, k), _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
         else if barstate.isconfirmed
-            f_checkBreaks(_st, high, low, close, bar_index, time, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
+            f_checkBreaks(_st, high, low, close, bar_index, high, low, time, _name, _code, _col, _hlOn, _alertBreak, _confN, _unitMin, _evts, _tz)
     0
 
 // =============================================================================
@@ -661,12 +680,15 @@ autoHideLevels = input.bool(true, "Auto-ukrywanie poziomow wg interwalu", group 
 accentCol      = input.color(#00E5FF, "Kolor akcentu (panel)", group = g_view, tooltip = "Kolor tytulu, ramki i wyroznien w panelu.")
 
 // --- Sesje: globalne ---
-sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: pasek w kolorze sesji z jej nazwa, w jednym rzedzie pod swiecami (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
+sessStyleIn = input.string("Wstazka", "Styl sesji", options = ["Wstazka", "Obrys", "Box", "Brak"], group = g_sess, tooltip = "Wstazka: os czasu pod swiecami, jeden cienki tor na sesje (nic nie zaslania swiec). Obrys: ramka od High do Low sesji, bez wypelnienia. Box: ramka z bardzo lekkim wypelnieniem. Brak: sesje nie sa pokazywane, ale nadal liczone (poziomy, pasek, alerty). W presecie Pelny do wstazki dochodza obrysy.")
 boxTransp   = input.int(94, "Box: przezroczystosc wypelnienia", minval = 92, maxval = 100, group = g_sess)
 sessKeepN   = input.int(2, "Obrys / Box: ile sesji kazdego typu trzymac", minval = 1, maxval = 20, group = g_sess, tooltip = "Osobny limit dla kazdego typu sesji. Wlaczenie GPW nie wypycha juz Azji z wykresu.")
-overlapModeIn = input.string("dwa kolory", "Overlap EU-USA na wstazce", options = ["dwa kolory", "osobny kolor", "brak"], group = g_sess, tooltip = "Jak wstazka pokazuje czas, w ktorym trwaja jednoczesnie sesje EU i USA. 'dwa kolory': gorna polowa w kolorze EU, dolna w kolorze USA. 'osobny kolor': kolor z pola ponizej. 'brak': odcinek jest liczony jako USA.")
-ribH        = input.float(1.8, "Wstazka: grubosc (% osi cen)", minval = 0.5, maxval = 6, step = 0.1, group = g_sess)
-overlapCol  = input.color(#FFD54F, "Overlap EU-USA: kolor", group = g_sess, tooltip = "Uzywany na wstazce przy opcji 'osobny kolor' oraz w komorce Sesja panelu.")
+laneH       = input.float(0.9, "Wstazka: grubosc toru (% osi cen)", minval = 0.3, maxval = 4, step = 0.1, group = g_sess, tooltip = "Kazda pokazywana sesja ma wlasny tor (od gory: AZJA, EU, USA, GPW). Odstep miedzy torami to polowa grubosci toru.")
+ribRails    = input.bool(true, "Wstazka: szyny torow", group = g_sess, tooltip = "Cienka szara linia pod kazdym torem, zeby pusty tor tez byl czytelny.")
+ribNow      = input.bool(true, "Wstazka: znacznik teraz", group = g_sess, tooltip = "Pionowa linia w kolorze akcentu przez wszystkie tory, w biezacej chwili.")
+ribCapIn    = input.string("Nazwa i godziny", "Wstazka: podpisy pod torami", options = ["Nazwa i godziny", "Nazwa", "Brak"], group = g_sess, tooltip = "Jeden rzad podpisow pod torami, na starcie kazdej sesji, np. 'EU 09:00–17:30' (godziny w strefie wyswietlania). Podpis pojawia sie tylko tam, gdzie sie miesci; gdy nie miesci sie pelny, zostaje sama nazwa.")
+ribRight    = input.bool(true, "Wstazka: podpisy po prawej", group = g_sess, tooltip = "W kolumnie etykiet, na wysokosci torow: czas do konca trwajacej sesji (np. 'EU 2h35m') i czas do najblizszego otwarcia w ciagu 12 godzin (np. 'USA za 35m').")
+overlapCol  = input.color(#FFD54F, "Kolor nakladania EU-USA (panel)", group = g_sess, tooltip = "Kolor komorki Sesja w panelu, gdy trwaja jednoczesnie sesje EU i USA. Na wstazce nakladanie widac samo: oba tory sa wtedy wypelnione.")
 azModeIn    = input.string("Kasowa Tokio", "AZJA: zakres", options = ["Kasowa Tokio", "Do otwarcia EU"], group = g_sess, tooltip = "'Kasowa Tokio' = godziny rynku kasowego z pola 'AZJA: godziny'. 'Do otwarcia EU' = od otwarcia Tokio do chwili otwarcia sesji EU (wg godzin i strefy sesji EU); Azja konczy sie dokladnie wtedy, gdy zaczyna sie Europa, i nigdy na nia nie nachodzi.")
 autoAnchor  = input.bool(false, "Pionowe linie open / close sesji", group = g_sess, tooltip = "Pionowa linia w kolorze sesji na realnym open (kreskowana) i close (kropkowana) kazdej sesji. Bez napisow, zeby nic nie wchodzilo na swiece. Default OFF.")
 
@@ -767,13 +789,10 @@ orCol     = input.color(#FFAB00, "Kolor boxa", group = g_or)
 orKeepN   = input.int(3, "Ile boxow OR trzymac", minval = 1, maxval = 30, group = g_or)
 
 // --- USA: fazy rozszerzone (od presetu Standard, tylko akcje i ETF-y USA) ---
-extShow    = input.bool(true, "USA: fazy rozszerzone na wstazce", group = g_ext, tooltip = "Dodatkowe segmenty wstazki dla handlu poza sesja regularna: nocna, pre-market, post-market. Od presetu Standard, tylko na akcjach i ETF-ach USA, na interwalach z sesjami. Segmenty pojawiaja sie tylko wtedy, gdy wykres ma te swiece: ustaw sesje wykresu na rozszerzona albo 24h (Ustawienia wykresu -> Symbol -> Sesja). Okna sa liczone wprost w czasie Nowego Jorku, niezaleznie od tego, jak TradingView nazywa te sesje.")
+extShow    = input.bool(true, "USA: fazy rozszerzone na wstazce", group = g_ext, tooltip = "Dodatkowe odcinki w torze USA dla handlu poza sesja regularna: nocna, pre-market, post-market, w jasniejszych odcieniach koloru USA. Od presetu Standard, tylko na akcjach i ETF-ach USA, na interwalach z sesjami. Segmenty pojawiaja sie tylko wtedy, gdy wykres ma te swiece: ustaw sesje wykresu na rozszerzona albo 24h (Ustawienia wykresu -> Symbol -> Sesja). Okna sa liczone wprost w czasie Nowego Jorku, niezaleznie od tego, jak TradingView nazywa te sesje.")
 extNightIn = input.session("2100-0400", "Nocna (czas Nowego Jorku)", group = g_ext, tooltip = "Sesja nocna (handel 23/5) zaczyna sie wieczorem od niedzieli do czwartku i konczy nastepnego dnia rano. Nasdaq konczy noc o 03:55, NYSE Arca o 04:00 czasu Nowego Jorku.")
 extPreIn   = input.session("0400-0930", "Pre-market (czas Nowego Jorku)", group = g_ext)
 extPostIn  = input.session("1600-2000", "Post-market (czas Nowego Jorku)", group = g_ext)
-colNight   = input.color(color.new(#00C853, 78), "Kolor: nocna", group = g_ext)
-colPre     = input.color(color.new(#00C853, 50), "Kolor: pre-market", group = g_ext)
-colPost    = input.color(color.new(#00C853, 62), "Kolor: post-market", group = g_ext)
 
 // --- Panel / pasek statusu ---
 panelModeIn   = input.string("Panel", "Tryb", options = ["Panel", "Pasek", "Brak"], group = g_panel, tooltip = "Panel: waska, pionowa tabela 'OLIK Session Map' (sesja i czas do jej konca, nastepne otwarcie, ADR, zasieg sesji, zmiana dnia i tygodnia, najblizszy poziom nad i pod cena, ostatnie przebicie, bilans sesji). Pasek: poziomy pasek statusu w dwoch wierszach, wygodniejszy w aplikacji mobilnej. Szczegoly w tooltipach komorek.")
@@ -1213,9 +1232,9 @@ sbOr = orSessSel == "Azja" ? sbAz : orSessSel == "EU" ? sbEu : sbUs
 [orBars, orHi, orLo] = f_openingRange(intraday and orShow and t2, sbOr, bT, bH, bL, orLen * 60000, orCol, orKeepN)
 
 // =============================================================================
-// WSTAZKA SESJI - pasek z nazwami sesji w jednym rzedzie POD swiecami.
+// WSTAZKA SESJI - os czasu POD swiecami: jeden cienki tor na sesje (jak wykres Gantta).
 // Tutaj powstaje lista odcinkow; rysowane sa na ostatnim barze, w bloku kolumny
-// poziomow, bo wysokosc rzedu zalezy od widocznego zakresu cen.
+// poziomow, bo polozenie torow zalezy od widocznego zakresu cen.
 // =============================================================================
 // Fazy rozszerzone USA: tylko akcje i ETF-y USA, liczone w czasie Nowego Jorku
 isUsEquity = isEquity and syminfo.timezone == nyTz
@@ -1223,78 +1242,52 @@ extOn   = ribbonOn and extShow and t1 and isUsEquity
 nightIn = extOn and f_sessEl(time, ngS, ngE, nyTz, "12345", -1, "UTC") >= 0
 preIn   = extOn and f_sessEl(time, prS, prE, nyTz, "23456", -1, "UTC") >= 0
 postIn  = extOn and f_sessEl(time, poS, poE, nyTz, "23456", -1, "UTC") >= 0
-ovOn = overlapModeIn != "brak"
 inAz = onAz and sbAz.any
 inEu = onEu and sbEu.any
 inUs = onUs and sbUs.any
 inGp = onGp and sbGp.any
-color ribCol = not ribbonOn ? na : inEu and inUs and ovOn ? overlapCol : inUs ? colUSA : inEu ? colEU : inGp ? colGPW : inAz ? colAzja : preIn ? colPre : postIn ? colPost : nightIn ? colNight : na
-// Stan wstazki na tym barze: 0 brak, 1 Azja, 2 EU, 3 USA, 4 GPW, 5 nakladanie EU-USA,
-// 6 pre-market, 7 post-market, 8 sesja nocna
-int ribCode = not ribbonOn ? 0 : inEu and inUs and ovOn ? 5 : inUs ? 3 : inEu ? 2 : inGp ? 4 : inAz ? 1 : preIn ? 6 : postIn ? 7 : nightIn ? 8 : 0
-// Wystapienie sesji: dwa kolejne dni tej samej sesji to dwa odcinki, takze na akcjach,
-// gdzie miedzy sesjami nie ma zadnej swiecy
-int ribSid = ribCode == 5 or ribCode == 3 ? nz(sbUs.sid) : ribCode == 2 ? nz(sbEu.sid) : ribCode == 4 ? nz(sbGp.sid) : ribCode == 1 ? nz(sbAz.sid) : 0
 
 // Widoczne okno wykresu (na, gdy TradingView go nie poda)
 int visL = chart.left_visible_bar_time
 int visR = chart.right_visible_bar_time
 
-// Odcinek = ciag kolejnych swiec z tym samym stanem i tym samym wystapieniem sesji.
-// Nakladanie EU-USA ma wlasny stan, wiec jest osobnym odcinkiem. Prawa krawedz
-// odcinka to koniec jego ostatniej swiecy, wiec kolejne odcinki tej samej sesji
-// (np. EU solo i nakladanie) stykaja sie bez przerwy.
-var array<int>   g_ribX1 = array.new<int>()     // czas pierwszej swiecy odcinka
-var array<int>   g_ribX2 = array.new<int>()     // koniec ostatniej swiecy odcinka
-var array<color> g_ribCl = array.new<color>()
-var array<int>   g_ribCd = array.new<int>()     // kod stanu (jak ribCode)
-var array<int>   g_ribN  = array.new<int>()     // liczba swiec
-var int   ribRunCode = 0
-var int   ribRunSid  = 0
-var int   ribRunX1   = na
-var int   ribRunX2   = na
-var int   ribRunN    = 0
-var color ribRunCol  = na
-maxRib = 60                                      // limit odcinkow na wykresie
-if ribCode != ribRunCode or (ribCode != 0 and ribSid != ribRunSid)
-    if ribRunCode != 0
-        // zostaja tylko odcinki nakladajace sie na widoczne okno; gdy TradingView
-        // nie poda okna - ostatnie maxRib odcinkow
-        if na(visL) or na(visR) or (ribRunX2 >= visL and ribRunX1 <= visR)
-            array.push(g_ribX1, ribRunX1)
-            array.push(g_ribX2, ribRunX2)
-            array.push(g_ribCl, ribRunCol)
-            array.push(g_ribCd, ribRunCode)
-            array.push(g_ribN, ribRunN)
-            if array.size(g_ribX1) > maxRib
-                array.shift(g_ribX1)
-                array.shift(g_ribX2)
-                array.shift(g_ribCl)
-                array.shift(g_ribCd)
-                array.shift(g_ribN)
-    ribRunCode := ribCode
-    ribRunSid  := ribSid
-    ribRunX1   := time
-    ribRunN    := 0
-    ribRunCol  := ribCol
-if ribCode != 0
-    ribRunX2 := time_close
-    ribRunN  += 1
-
-// Rysuje jeden odcinek wstazki. Nakladanie EU-USA w trybie "dwa kolory": gorna polowa
-// w kolorze EU, dolna w kolorze USA. Fazy rozszerzone USA zachowuja wlasna
-// przezroczystosc. Nazwa sesji tylko wtedy, gdy miesci sie w odcinku.
-f_ribDraw(array<box> _out, int _x1, int _x2, float _y, float _h, int _code, color _col, int _n, bool _today, float _chW) =>
-    tr = _today ? 15 : 50
-    if _code == 5 and overlapModeIn == "dwa kolory"
-        array.push(_out, box.new(_x1, _y + _h / 2, _x2, _y, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(colEU, tr)))
-        array.push(_out, box.new(_x1, _y, _x2, _y - _h / 2, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(colUSA, tr)))
-    else
-        nm = _code == 1 ? lblAzja : _code == 2 ? lblEU : _code == 3 ? lblUSA : _code == 4 ? lblGPW : _code == 6 ? "pre" : _code == 7 ? "post" : _code == 8 ? "noc" : ""
-        tx = nm != "" and _n >= (str.length(nm) + 2) * _chW ? nm : ""
-        bg = _code >= 6 ? (_today ? _col : color.new(_col, math.min(95, color.t(_col) + 20))) : color.new(_col, tr)
-        array.push(_out, box.new(_x1, _y + _h / 2, _x2, _y - _h / 2, xloc = xloc.bar_time, border_width = 0, bgcolor = bg, text = tx, text_size = size.tiny, text_color = color.new(color.white, _today ? 10 : 40), text_halign = text.align_left, text_valign = text.align_center))
-    0
+// Kazda sesja ma wlasny tor, a odcinek to jedno wystapienie sesji w swoim torze: od
+// pierwszej swiecy do konca ostatniej. Nakladanie EU-USA widac samo, bo oba tory sa
+// wtedy wypelnione. Fazy rozszerzone USA to osobne odcinki w torze USA.
+// Przebiegi sa prowadzone osobno dla kazdego toru (stan w f_ribRun). Zapamietywane sa
+// tylko odcinki nachodzace na widoczne okno, lacznie najwyzej maxRib.
+var array<RibSeg> g_seg = array.new<RibSeg>()
+maxRib = 80
+f_ribRun(bool _in, int _key, int _sess, int _kind, int _pe, array<RibSeg> _segs, int _vL, int _vR, int _max) =>
+    var int rKey = na       // klucz trwajacego przebiegu: sid sesji albo kod fazy
+    var int rX1  = na
+    var int rX2  = na
+    var int rB1  = na
+    var int rPe  = na
+    if not na(rKey) and (not _in or _key != rKey)
+        if na(_vL) or na(_vR) or (rX2 >= _vL and rX1 <= _vR)
+            array.push(_segs, RibSeg.new(rX1, rX2, rB1, _sess, _kind, rKey, rPe))
+            if array.size(_segs) > _max
+                array.shift(_segs)
+        rKey := na
+    if _in
+        if na(rKey)
+            rKey := _key
+            rX1  := time
+            rB1  := bar_index
+        rX2 := time_close
+        rPe := _pe
+    RibSeg res = na
+    if not na(rKey)
+        res := RibSeg.new(rX1, rX2, rB1, _sess, _kind, rKey, rPe)
+    res
+lvAz = f_ribRun(ribbonOn and inAz, nz(sbAz.sid), 0, 0, sbAz.pe, g_seg, visL, visR, maxRib)
+lvEu = f_ribRun(ribbonOn and inEu, nz(sbEu.sid), 1, 0, sbEu.pe, g_seg, visL, visR, maxRib)
+lvUs = f_ribRun(ribbonOn and inUs, nz(sbUs.sid), 2, 0, sbUs.pe, g_seg, visL, visR, maxRib)
+lvGp = f_ribRun(ribbonOn and inGp, nz(sbGp.sid), 3, 0, sbGp.pe, g_seg, visL, visR, maxRib)
+lvPr = f_ribRun(preIn and not inUs,   6, 2, 6, na, g_seg, visL, visR, maxRib)
+lvPo = f_ribRun(postIn and not inUs,  7, 2, 7, na, g_seg, visL, visR, maxRib)
+lvNg = f_ribRun(nightIn and not inUs and not preIn and not postIn, 8, 2, 8, na, g_seg, visL, visR, maxRib)
 
 // "Biezacy dzien" = dzien ostatniej swiecy na wykresie (w weekend widac piatek)
 dayStartLast = timestamp(tz, year(last_bar_time, tz), month(last_bar_time, tz), dayofmonth(last_bar_time, tz), 0, 0, 0)
@@ -1312,6 +1305,60 @@ if time >= visL and time <= visR
 // zapas, gdy TradingView nie poda widocznego zakresu
 fbHi = ta.highest(high, 200)
 fbLo = ta.lowest(low, 200)
+
+// =============================================================================
+// SESJE WG ZEGARA - tablice sesji i funkcje czasu (wstazka i panel)
+// =============================================================================
+sNames  = array.from(lblAzja, lblEU, lblUSA, lblGPW)
+sShow   = array.from(shAz, shEu, shUs, shGp)
+sStart  = array.from(azS, euS, usS, gpS)
+sEnd    = array.from(azE, euE, usE, gpE)
+sTz     = array.from(tzAzja, tzEU, tzUSA, tzGPW)
+sDays   = array.from(daysAzja, daysEU, daysUSA, daysGPW)
+sStates = array.new<SessState>()
+array.push(sStates, stAz)
+array.push(sStates, stEu)
+array.push(sStates, stUs)
+array.push(sStates, stGp)
+
+// Koniec sesji nr _i liczony od chwili _now. Azja w trybie "Do otwarcia EU" konczy sie
+// z otwarciem sesji EU; koniec sesji nocnej nalezy do dnia, w ktorym sesja sie zaczela.
+f_sessEndTs(int _now, int _i) =>
+    sI = array.get(sStart, _i)
+    eI = array.get(sEnd, _i)
+    int res = _i == 0 and azCap >= 0 ? f_nextTs(_now, euS, tzEU, daysAzja, 0) : f_nextTs(_now, eI, array.get(sTz, _i), array.get(sDays, _i), sI >= eI ? eI + 120 : 0)
+    res
+
+// Czy sesja nr _i trwa w chwili _now (wg zegara, nie wg ostatniej swiecy)
+f_sessOn(int _now, int _i) =>
+    bool res = false
+    if array.get(sShow, _i)
+        res := f_sessEl(_now, array.get(sStart, _i), array.get(sEnd, _i), array.get(sTz, _i), array.get(sDays, _i), _i == 0 ? azCap : -1, _i == 0 ? tzEU : "UTC") >= 0
+    res
+
+// Komorka "Sesja": [maska trwajacych sesji (1 Azja, 2 EU, 4 USA, 8 GPW), najblizszy koniec]
+f_sessCell(int _now) =>
+    int mask  = 0
+    int endTs = na
+    for i = 0 to 3
+        if f_sessOn(_now, i)
+            mask += i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 4 : 8
+            eTs = f_sessEndTs(_now, i)
+            if not na(eTs) and (na(endTs) or eTs < endTs)
+                endTs := eTs
+    [mask, endTs]
+
+// Komorka "Nastepne": najblizsze OTWARCIE sesji: [numer sesji albo -1, czas otwarcia]
+f_nextOpen(int _now) =>
+    int idx = -1
+    int ts  = na
+    for i = 0 to 3
+        if array.get(sShow, i)
+            oTs = f_nextTs(_now, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
+            if not na(oTs) and (na(ts) or oTs < ts)
+                ts  := oTs
+                idx := i
+    [idx, ts]
 
 // =============================================================================
 // KOLUMNA POZIOMOW - budowana od nowa na ostatnim barze.
@@ -1342,6 +1389,8 @@ f_sortDesc(array<float> _p) =>
 var array<line>  g_lvlLines  = array.new<line>()
 var array<label> g_lvlLabels = array.new<label>()
 var array<box>   g_ribBoxes  = array.new<box>()     // odcinki wstazki sesji
+var array<line>  g_ribLn     = array.new<line>()    // szyny torow i znacznik "teraz"
+var array<label> g_ribLbl    = array.new<label>()   // podpisy wstazki
 
 // Wyniki ostatniego bara dla panelu
 string nearUpCode = na
@@ -1356,6 +1405,8 @@ if barstate.islast
     f_capLines(g_lvlLines, 0)
     f_capLabels(g_lvlLabels, 0)
     f_capBoxes(g_ribBoxes, 0)
+    f_capLines(g_ribLn, 0)
+    f_capLabels(g_ribLbl, 0)
 
     // --- 1) kandydaci: poziomy sesji + poziomy referencyjne ---
     lv = array.new<Lvl>()
@@ -1420,11 +1471,17 @@ if barstate.islast
     float cHi = visOk ? visHi : fbHi
     float cLo = visOk ? visLo : fbLo
     cSpan = cHi - cLo
-    // Wstazka sesji: jej gorny brzeg lezy 3% zakresu widocznych swiec pod najnizszym
-    // widocznym low; yRib to srodek wstazki, hR jej grubosc (procent zakresu osi cen).
-    float yRib = cLo - cSpan * 0.03
-    float hR   = 0.0
-    ribRowOn = array.size(g_ribX1) > 0 or ribRunCode != 0
+    // Wstazka sesji: blok torow pod swiecami, jeden tor na pokazywana sesje (od gory:
+    // AZJA, EU, USA, GPW). Wstepnie gorna krawedz bloku lezy 3% zakresu widocznych swiec
+    // pod najnizszym widocznym low; po narysowaniu etykiet blok moze jeszcze zejsc nizej.
+    laneOf = array.new<int>(4, -1)
+    int nL = 0
+    if ribbonOn
+        for i = 0 to 3
+            if array.get(sShow, i)
+                array.set(laneOf, i, nL)
+                nL += 1
+    float yTop = cLo - cSpan * 0.03
     // Przy domyslnej autoskali TradingView wlicza do skali cen takze linie i etykiety
     // wskaznika. Os cen obejmuje wiec widoczne swiece, poziomy pozostale po filtrze
     // bliskosci i rzad wstazki pod swiecami - i z tego zakresu liczony jest odstep.
@@ -1438,12 +1495,16 @@ if barstate.islast
                 if qr.keep
                     rHi := math.max(rHi, qr.p)
                     rLo := math.min(rLo, qr.p)
-    hR   := (rHi - math.min(rLo, yRib)) * ribH / 100
-    yRib := yRib - hR / 2
-    if not scaleOnly and ribRowOn
-        rLo := math.min(rLo, yRib - hR / 2)
     // wieksza czcionka = wyzszy napis = wiekszy odstep potrzebny, zeby napisy sie nie stykaly
     lblF = lvlLblSizeIn == "tiny" ? 0.8 : lvlLblSizeIn == "normal" ? 1.25 : 1.0
+    // wysokosc toru, odstep miedzy torami, wysokosc bloku i rzedu podpisow pod nim
+    span0  = rHi - math.min(rLo, yTop)
+    hL     = span0 * laneH / 100
+    gL     = 0.5 * hL
+    blockH = nL > 0 ? nL * hL + (nL - 1) * gL : 0.0
+    capH0  = ribCapIn != "Brak" ? 1.2 * span0 * mergePct * lblF / 100 : 0.0
+    if not scaleOnly and nL > 0
+        rLo := math.min(rLo, yTop - blockH - capH0)
     mergeThr := mergePct <= 0 ? 0.0 : visOk ? (rHi - rLo) * mergePct * lblF / 100 : adrOk ? adr * mergeAdrPct * lblF / 100 : (rHi - rLo) * mergePct * lblF / 100
 
     // --- 5) limit linii i etykiet + sortowanie + grupy "ten sam poziom" ---
@@ -1575,86 +1636,160 @@ if barstate.islast
                 array.push(g_lvlLines, line.new(xCol, array.get(gP, k), xCol + 2, array.get(gY, k), xloc = xloc.bar_index, color = array.get(gCol, k), style = line.style_solid, width = 1))
                 array.push(g_lvlLabels, label.new(xCol + 2, array.get(gY, k), array.get(gTxt, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(gCol, k), size = lvlLblSize, tooltip = array.get(gTip, k)))
 
-    // --- 7) pod swiecami: wstazka sesji ---
+    // --- 7) pod swiecami: wstazka sesji (tory) ---
     rSpan  = rHi - rLo
-    // Jesli w miejscu wstazki lezy narysowany poziom, wstazka schodzi tuz pod niego, zeby
-    // linia poziomu jej nie przecinala (px malejaco)
     rowPad = rSpan * 0.015
-    if nKept > 0
-        for j = 0 to nKept - 1
-            pLv = array.get(px, j)
-            if pLv < yRib + hR / 2 + rowPad and pLv > yRib - hR / 2 - rowPad
-                yRib := pLv - rowPad - hR / 2
     // szerokosc jednego znaku w swiecach: ostroznie 1 znak = 1% widocznych swiec
     chW = visOk and visBars > 0 ? math.max(0.5, visBars / 100.0) : 1.5
-    // zamkniete odcinki + odcinek sesji, ktora jeszcze trwa
-    nRib    = array.size(g_ribX1)
-    ribLive = ribRunCode != 0 and (na(visR) or ribRunX1 <= visR)
-    if nRib > 0
-        for i = (ribLive and nRib >= maxRib ? 1 : 0) to nRib - 1
-            f_ribDraw(g_ribBoxes, array.get(g_ribX1, i), array.get(g_ribX2, i), yRib, hR, array.get(g_ribCd, i), array.get(g_ribCl, i), array.get(g_ribN, i), array.get(g_ribX2, i) > dayStartLast, chW)
-    if ribLive
-        f_ribDraw(g_ribBoxes, ribRunX1, time_close, yRib, hR, ribRunCode, ribRunCol, ribRunN, true, chW)
-        // pozostaly czas sesji: obrys od konca ostatniej swiecy do planowanego konca sesji
-        int   peR  = ribRunCode == 1 ? stAz.pe : ribRunCode == 2 or ribRunCode == 5 ? stEu.pe : ribRunCode == 3 ? stUs.pe : ribRunCode == 4 ? stGp.pe : na
-        color colR = ribRunCode == 5 ? colEU : ribRunCol
-        if not na(peR) and peR > time_close and peR > timenow and peR - time_close <= 12 * 3600000
-            array.push(g_ribBoxes, box.new(time_close, yRib + hR / 2, peR, yRib - hR / 2, xloc = xloc.bar_time, bgcolor = color.new(colR, 88), border_color = color.new(colR, 40), border_width = 1))
+    if nL > 0
+        bool  capOn  = ribCapIn != "Brak"
+        float zoneH  = blockH + (capOn ? 1.2 * lblH : 0.0)
+        float topPad = ribRight ? lblH / 2 : 0.0
+        // Ostateczna korekta gornej krawedzi bloku w dol:
+        // a) pod znaczniki przebicia stojace pod swiecami,
+        nEvR = array.size(g_brk)
+        if afterBreakIn != "Usun" and mkKeepN > 0 and nEvR > 0
+            for i = math.max(0, nEvR - mkKeepN) to nEvR - 1
+                eR = array.get(g_brk, i)
+                if not eR.isHigh and not na(eR.barX) and (na(visL) or eR.t >= visL)
+                    yTop := math.min(yTop, eR.barX - 2.2 * lblH)
+        // b) pod kazda linie poziomu i kazda etykiete poziomu, ktora wpadlaby w strefe
+        //    bloku z podpisami (od najwyzszej ceny w dol)
+        obst = array.copy(px)
+        if showLvlLabels and nGrp > 0
+            for k = 0 to nGrp - 1
+                array.push(obst, array.get(gY, k))
+        nOb = array.size(obst)
+        if nOb > 0
+            obOrd = f_sortDesc(obst)
+            for j = 0 to nOb - 1
+                pOb = array.get(obst, array.get(obOrd, j))
+                if pOb < yTop + topPad + rowPad and pOb > yTop - zoneH - rowPad
+                    yTop := pOb - rowPad - topPad
+        float blockBot = yTop - blockH
+        int   tfMs     = tfSec * 1000
+        int   tCol     = time + colOff * tfMs           // czas kolumny etykiet (w przyblizeniu)
+        int   nowX     = math.min(timenow, time_close)  // "teraz"
+        int   xLeft    = na(visL) ? time - 300 * tfMs : visL
+        sCols = array.from(colAzja, colEU, colUSA, colGPW)
+        // szyny: cienka linia pod kazdym torem, zeby pusty tor tez byl czytelny
+        if ribRails
+            for i = 0 to nL - 1
+                yRail = yTop - i * (hL + gL) - hL
+                array.push(g_ribLn, line.new(xLeft, yRail, tCol, yRail, xloc = xloc.bar_time, color = color.new(#9598A1, 80), width = 1))
+        // odcinki: zamkniete + trwajace przebiegi
+        segs    = array.copy(g_seg)
+        nClosed = array.size(segs)
+        if not na(lvAz)
+            array.push(segs, lvAz)
+        if not na(lvEu)
+            array.push(segs, lvEu)
+        if not na(lvUs)
+            array.push(segs, lvUs)
+        if not na(lvGp)
+            array.push(segs, lvGp)
+        if not na(lvPr)
+            array.push(segs, lvPr)
+        if not na(lvPo)
+            array.push(segs, lvPo)
+        if not na(lvNg)
+            array.push(segs, lvNg)
+        nSeg = array.size(segs)
+        // podpisy po prawej: najwyzej dwa (sesje trwajace, potem najblizsza sesja)
+        rY = array.new<float>()
+        rT = array.new<string>()
+        rC = array.new<color>()
+        rB = array.new<bool>()
+        if nSeg > 0
+            for q = (nSeg > maxRib ? nSeg - maxRib : 0) to nSeg - 1
+                sg = array.get(segs, q)
+                ln = array.get(laneOf, sg.sess)
+                if ln >= 0
+                    yt  = yTop - ln * (hL + gL)
+                    yb  = yt - hL
+                    cS  = array.get(sCols, sg.sess)
+                    bool today = sg.x1 >= dayStartLast
+                    bool liveS = q >= nClosed and sg.kind == 0 and not na(sg.pe) and timenow < sg.pe
+                    sg.live := liveS
+                    if sg.kind != 0
+                        // fazy rozszerzone USA: pre / post / noc
+                        trP = (sg.kind == 6 ? 55 : sg.kind == 7 ? 60 : 68) + (today ? 0 : 15)
+                        array.push(g_ribBoxes, box.new(sg.x1, yt, sg.x2, yb, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(colUSA, math.min(85, trP))))
+                    else if liveS
+                        // sesja trwajaca: wypelnienie do "teraz", dalej kropkowany obrys do planowanego konca
+                        array.push(g_ribBoxes, box.new(sg.x1, yt, nowX, yb, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(cS, 10)))
+                        xEnd = math.min(sg.pe, tCol)
+                        if xEnd > nowX
+                            array.push(g_ribBoxes, box.new(nowX, yt, xEnd, yb, xloc = xloc.bar_time, bgcolor = color.new(cS, 92), border_color = color.new(cS, 35), border_style = line.style_dotted, border_width = 1))
+                        if array.size(rY) < 2
+                            array.push(rY, (yt + yb) / 2)
+                            array.push(rT, array.get(sNames, sg.sess) + " " + f_dur(math.ceil((sg.pe - timenow) / 60000.0)))
+                            array.push(rC, cS)
+                            array.push(rB, true)
+                    else
+                        array.push(g_ribBoxes, box.new(sg.x1, yt, sg.x2, yb, xloc = xloc.bar_time, border_width = 0, bgcolor = color.new(cS, today ? 45 : 72)))
+        // zapowiedz najblizszej sesji (otwarcie w ciagu 12 h): kreskowany obrys
+        int nxSess = -1
+        int nxOpen = na
+        for i = 0 to 3
+            if array.get(laneOf, i) >= 0
+                oT = f_nextTs(timenow, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
+                if not na(oT) and (na(nxOpen) or oT < nxOpen)
+                    nxOpen := oT
+                    nxSess := i
+        if nxSess >= 0 and nxOpen - timenow <= 12 * 3600000
+            lnN = array.get(laneOf, nxSess)
+            ytN = yTop - lnN * (hL + gL)
+            cN  = array.get(sCols, nxSess)
+            if nxOpen < tCol
+                eN = f_sessEndTs(nxOpen, nxSess)
+                array.push(g_ribBoxes, box.new(nxOpen, ytN, math.min(nz(eN, tCol), tCol), ytN - hL, xloc = xloc.bar_time, bgcolor = color(na), border_color = color.new(cN, 55), border_style = line.style_dashed, border_width = 1))
+            if array.size(rY) < 2
+                array.push(rY, ytN - hL / 2)
+                array.push(rT, array.get(sNames, nxSess) + " za " + f_dur(math.ceil((nxOpen - timenow) / 60000.0)))
+                array.push(rC, color.new(cN, 30))
+                array.push(rB, false)
+        // znacznik "teraz": pionowa linia przez caly blok torow
+        if ribNow
+            array.push(g_ribLn, line.new(nowX, yTop, nowX, blockBot, xloc = xloc.bar_time, color = color.new(accentCol, 20), width = 1))
+        // podpisy pod torami: jeden rzad; od prawej do lewej, zeby kazdy podpis znal
+        // start nastepnego pokazanego podpisu i nigdy na niego nie wszedl
+        if capOn and nSeg > 0
+            yCap = blockBot - 0.6 * lblH
+            segX = array.new<float>()
+            for q = 0 to nSeg - 1
+                sgx = array.get(segs, q)
+                array.push(segX, 1.0 * sgx.x1)
+            cOrd  = f_sortDesc(segX)      // od najpozniejszego startu
+            int nextB = bar_index + colOff
+            int nCap  = 0
+            for j = 0 to nSeg - 1
+                sc = array.get(segs, array.get(cOrd, j))
+                if array.get(laneOf, sc.sess) >= 0 and nCap < 60
+                    nm    = sc.kind == 0 ? array.get(sNames, sc.sess) : sc.kind == 6 ? "pre" : sc.kind == 7 ? "post" : "noc"
+                    full  = sc.kind == 0 and ribCapIn == "Nazwa i godziny" and not na(sc.pe) ? nm + " " + str.format_time(sc.sid, "HH:mm", tz) + "–" + str.format_time(sc.pe, "HH:mm", tz) : nm
+                    space = nextB - sc.b1
+                    tx    = (str.length(full) + 1) * chW <= space ? full : (str.length(nm) + 1) * chW <= space ? nm : ""
+                    if tx != ""
+                        bool tdy = sc.x1 >= dayStartLast
+                        cC = sc.kind == 0 ? array.get(sCols, sc.sess) : colUSA
+                        array.push(g_ribLbl, label.new(sc.x1, yCap, tx, xloc = xloc.bar_time, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = color.new(cC, tdy ? 0 : 50), size = 8, text_formatting = sc.live ? text.format_bold : text.format_none))
+                        nextB := sc.b1
+                        nCap  += 1
+        // podpisy po prawej, w kolumnie etykiet, na wysokosci swoich torow
+        nR = array.size(rY)
+        if ribRight and nR > 0
+            if nR == 2 and lblH > 0 and math.abs(array.get(rY, 0) - array.get(rY, 1)) < lblH
+                mid = (array.get(rY, 0) + array.get(rY, 1)) / 2
+                bool up0 = array.get(rY, 0) >= array.get(rY, 1)
+                array.set(rY, 0, mid + (up0 ? 1 : -1) * lblH / 2)
+                array.set(rY, 1, mid - (up0 ? 1 : -1) * lblH / 2)
+            for k = 0 to nR - 1
+                array.push(g_ribLbl, label.new(bar_index + colOff + 2, array.get(rY, k), array.get(rT, k), xloc = xloc.bar_index, yloc = yloc.price, color = color.new(color.black, 100), style = label.style_label_left, textcolor = array.get(rC, k), size = lvlLblSize, text_formatting = array.get(rB, k) ? text.format_bold : text.format_none))
 
 // =============================================================================
 // PANEL / PASEK STATUSU - aktualizacja na ostatnim barze
 // =============================================================================
-sNames  = array.from(lblAzja, lblEU, lblUSA, lblGPW)
-sShow   = array.from(shAz, shEu, shUs, shGp)
-sStart  = array.from(azS, euS, usS, gpS)
-sEnd    = array.from(azE, euE, usE, gpE)
-sTz     = array.from(tzAzja, tzEU, tzUSA, tzGPW)
-sDays   = array.from(daysAzja, daysEU, daysUSA, daysGPW)
-sStates = array.new<SessState>()
-array.push(sStates, stAz)
-array.push(sStates, stEu)
-array.push(sStates, stUs)
-array.push(sStates, stGp)
-
-// Koniec sesji nr _i liczony od chwili _now. Azja w trybie "Do otwarcia EU" konczy sie
-// z otwarciem sesji EU; koniec sesji nocnej nalezy do dnia, w ktorym sesja sie zaczela.
-f_sessEndTs(int _now, int _i) =>
-    sI = array.get(sStart, _i)
-    eI = array.get(sEnd, _i)
-    int res = _i == 0 and azCap >= 0 ? f_nextTs(_now, euS, tzEU, daysAzja, 0) : f_nextTs(_now, eI, array.get(sTz, _i), array.get(sDays, _i), sI >= eI ? eI + 120 : 0)
-    res
-
-// Czy sesja nr _i trwa w chwili _now (wg zegara, nie wg ostatniej swiecy)
-f_sessOn(int _now, int _i) =>
-    bool res = false
-    if array.get(sShow, _i)
-        res := f_sessEl(_now, array.get(sStart, _i), array.get(sEnd, _i), array.get(sTz, _i), array.get(sDays, _i), _i == 0 ? azCap : -1, _i == 0 ? tzEU : "UTC") >= 0
-    res
-
-// Komorka "Sesja": [maska trwajacych sesji (1 Azja, 2 EU, 4 USA, 8 GPW), najblizszy koniec]
-f_sessCell(int _now) =>
-    int mask  = 0
-    int endTs = na
-    for i = 0 to 3
-        if f_sessOn(_now, i)
-            mask += i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 4 : 8
-            eTs = f_sessEndTs(_now, i)
-            if not na(eTs) and (na(endTs) or eTs < endTs)
-                endTs := eTs
-    [mask, endTs]
-
-// Komorka "Nastepne": najblizsze OTWARCIE sesji: [numer sesji albo -1, czas otwarcia]
-f_nextOpen(int _now) =>
-    int idx = -1
-    int ts  = na
-    for i = 0 to 3
-        if array.get(sShow, i)
-            oTs = f_nextTs(_now, array.get(sStart, i), array.get(sTz, i), array.get(sDays, i), 0)
-            if not na(oTs) and (na(ts) or oTs < ts)
-                ts  := oTs
-                idx := i
-    [idx, ts]
-
 // Wiersz panelu: opis po lewej (szary), wartosc po prawej
 f_prow(table _t, int _r, string _lab, string _val, color _tc, color _bg, string _tip, string _sz) =>
     table.cell(_t, 0, _r, _lab, text_color = color.gray, bgcolor = _bg, text_size = _sz, text_halign = text.align_left)
@@ -1714,15 +1849,15 @@ if panelModeIn != "Brak" and barstate.islast
         if f_sessEl(nowT, ngS, ngE, nyTz, "12345", -1, "UTC") >= 0
             phN   := lblUSA + " noc"
             phEnd := f_nextTs(nowT, ngE, nyTz, "12345", ngE + 120)
-            phCol := color.new(colNight, 0)
+            phCol := colUSA
         else if f_sessEl(nowT, prS, prE, nyTz, "23456", -1, "UTC") >= 0
             phN   := lblUSA + " pre"
             phEnd := f_nextTs(nowT, prE, nyTz, "23456", 0)
-            phCol := color.new(colPre, 0)
+            phCol := colUSA
         else if f_sessEl(nowT, poS, poE, nyTz, "23456", -1, "UTC") >= 0
             phN   := lblUSA + " post"
             phEnd := f_nextTs(nowT, poE, nyTz, "23456", 0)
-            phCol := color.new(colPost, 0)
+            phCol := colUSA
         else if nyDow >= 2 and nyDow <= 5 and nyTod >= poE and nyTod < ngS
             phN   := "przerwa"
             phEnd := f_nextTs(nowT, ngS, nyTz, "12345", 0)
