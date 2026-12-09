@@ -2,6 +2,55 @@
 
 Plik: `indicators/olik-session-map.pine` (Pine Script v6).
 
+## v14.2
+
+Wstążka sesji w nowej formie (tory), znaczniki przebić przy poziomie, ramka panelu.
+Silnik czasu, decyzje sweep / wybicie, etykiety poziomów i treść panelu bez zmian.
+
+**Po aktualizacji sprawdź ustawienia w grupach Sesje i Panel** (tryb, pozycja,
+odsunięcie, nowy input `Panel: ramka`). Kolejność inputów się zmieniła.
+
+### Zmienione
+
+- **Wstążka v3: tory sesji.** Każda pokazywana sesja ma własny cienki tor (od góry:
+  AZJA, EU, USA, GPW), jak na wykresie Gantta. Odcinek to całe wystąpienie sesji;
+  nakładanie EU-USA widać samo, bo oba tory są wtedy wypełnione. Fazy rozszerzone USA
+  (noc, pre, post) leżą w torze USA, w jaśniejszych odcieniach koloru USA.
+  - Sesja trwająca: pełny tor, wypełniona do znacznika "teraz", dalej kropkowany obrys
+    do planowanego końca. Dzisiejsza zakończona: 55% wysokości toru. Poprzednie dni:
+    35% wysokości toru. Kolor zostaje czysty, hierarchię buduje grubość.
+  - Najbliższa sesja z otwarciem w ciągu 12 godzin: kreskowany obrys.
+  - Szyny torów, pionowa kreska "teraz", podpisy pod torami (`EU 09:00–17:30`, przy
+    lewej krawędzi okna, gdy start sesji jest poza ekranem) i po prawej (`EU 2h35m`,
+    `USA za 35m`).
+  - Blok torów schodzi pod napisy znaczników Low oraz pod linie i etykiety poziomów.
+- **Znaczniki przebić stoją przy poziomie, na lewo od świecy przebicia.** Od świecy,
+  która zrobiła High/Low, do świecy przebicia żadna świeca nie wyszła za poziom, więc
+  napis leży w pasie wolnym od świec i późniejsze świece go nie przykrywają. Napis High
+  jest nad poziomem, napis Low pod poziomem; kończy się o jedną świecę przed przebiciem
+  (przy wybiciu po teście: przed świecą testu). Tekst, tooltip i ślad poziomu bez zmian.
+- **Łączenie znaczników.** Znaczniki tej samej strony, których kotwice leżą bliżej niż
+  szerokość napisu, a poziomy bliżej niż wysokość etykiety, dają jeden napis, np.
+  `▲ AS H · EU H · US H`, na najwcześniejszej kotwicy.
+- **Ramka panelu** jest zawsze widoczna, także z odsunięciem od krawędzi (zbudowana
+  z komórek krawędzi). Zamiast siatki co drugi wiersz ma jaśniejsze tło. Tytuł
+  pogrubiony. To samo w trybie `Pasek`.
+
+### Dodane inputy
+
+`Wstazka: grubosc toru (% osi cen)` (1,1), `Wstazka: szyny torow`,
+`Wstazka: znacznik teraz`, `Wstazka: podpisy pod torami` (`Nazwa i godziny` / `Nazwa` /
+`Brak`), `Wstazka: podpisy po prawej`, `Panel: ramka` (`Akcent` / `Szara` / `Brak`).
+
+### Usunięte inputy
+
+`Wstazka: grubosc (% osi cen)`, `Overlap EU-USA na wstazce`, `Kolor: nocna`,
+`Kolor: pre-market`, `Kolor: post-market`.
+
+### Przemianowane
+
+`Overlap EU-USA: kolor` → `Kolor nakladania EU-USA (panel)`.
+
 ## v14.0
 
 Wersja finalna. Silnik czasu, godziny sesji i High/Low sesji są bez zmian.
