@@ -2,6 +2,31 @@
 
 Plik: `indicators/olik-session-map.pine` (Pine Script v6).
 
+## v14.3
+
+Poprawki po audycie v14.2 na żywym wykresie. Logika przebić, silnik sesji, położenie
+i łączenie znaczników bez zmian.
+
+- **Grafika nad świecami.** `indicator(...)` ma `behind_chart = false`: panel, etykiety
+  i znaczniki nie są już przykrywane przez świece. Linie poziomów też leżą nad świecami.
+- **Ramka panelu bez grubych boków.** Boczne komórki krawędzi usunięte (TradingView
+  rysował je na kilkanaście pikseli). Przy odsunięciu 0 panel i pasek mają natywną
+  ramkę tabeli 1 px. Przy odsunięciu większym od 0 zostaje cienka linia nad tytułem
+  i pod ostatnim wierszem. `Brak` = bez ramki.
+- **Podpisy pod torami wstążki nie są ucinane.** Autoskala TradingView obejmuje linie
+  i boxy, ale nie etykiety, więc pod rzędem podpisów (albo pod prawymi podpisami
+  najniższego toru) rysowana jest niewidoczna linia, która trzyma je w skali.
+- **Przebite poziomy zostają do kolejnej sesji** (nowy input, domyślnie ON). Zdjęty
+  albo wybity High/Low ostatniej zamkniętej sesji zostaje w kolumnie etykiet do
+  otwarcia kolejnej sesji tego samego typu: przygaszony, kropkowany, z symbolem
+  przebicia w kodzie (`AS H ▲`, `AS L ▼`, `EU H ✕`). Linia zaczyna się na świecy
+  przebicia, czyli tam, gdzie kończy się ślad. Takie poziomy nie liczą się do
+  `Nad ceną` / `Pod ceną` w panelu i nie mają alertów. Nie działa przy
+  `Po przebiciu` = `Usun`.
+
+Nowy input (na samym końcu listy, żeby zapisane ustawienia wcześniejszych pól się nie
+przesunęły): `Przebite poziomy: zostaw do kolejnej sesji`.
+
 ## v14.2
 
 Wstążka sesji w nowej formie (tory), znaczniki przebić przy poziomie, ramka panelu.
